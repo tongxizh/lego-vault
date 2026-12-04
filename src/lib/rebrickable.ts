@@ -33,14 +33,11 @@ export async function lookupSetOnRebrickable(rawSetNumber: string): Promise<Rebr
     throw new Error('Please enter a valid LEGO set number (e.g., 10316).');
   }
 
-  const headers = {
-    Authorization: `key ${apiKey}`,
-    Accept: 'application/json',
-  };
+  // Pass API key via query parameter (no custom headers) to avoid browser CORS preflight blocks
+  const keyParam = `key=${encodeURIComponent(apiKey)}`;
 
   const setRes = await fetch(
-    `https://rebrickable.com/api/v3/lego/sets/${encodeURIComponent(catalog)}/`,
-    { headers }
+    `https://rebrickable.com/api/v3/lego/sets/${encodeURIComponent(catalog)}/?${keyParam}`
   );
 
   if (setRes.status === 401 || setRes.status === 403) {
@@ -66,8 +63,7 @@ export async function lookupSetOnRebrickable(rawSetNumber: string): Promise<Rebr
   if (setData.theme_id) {
     try {
       const themeRes = await fetch(
-        `https://rebrickable.com/api/v3/lego/themes/${setData.theme_id}/`,
-        { headers }
+        `https://rebrickable.com/api/v3/lego/themes/${setData.theme_id}/?${keyParam}`
       );
       if (themeRes.ok) {
         const themeData = (await themeRes.json()) as { name?: string };
