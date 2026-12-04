@@ -1,0 +1,352 @@
+import type { LegoSet, LegoSetInput } from '../types';
+import { isSupabaseConfigured, supabase } from './supabase';
+
+const STORAGE_KEY = 'brickvault_lego_sets_v1';
+const DEMO_FLAG_KEY = 'brickvault_is_demo_v1';
+
+export const DEMO_SETS: LegoSet[] = [
+  {
+    id: 'demo-10316',
+    set_number: '10316',
+    name: 'The Lord of the Rings: Rivendell',
+    theme: 'Lord of the Rings',
+    release_year: 2023,
+    pieces: 6167,
+    image_url: 'https://cdn.rebrickable.com/media/sets/10316-1.jpg',
+    purchase_date: '2025-11-28',
+    purchase_price: 449.99,
+    retail_price: 499.99,
+    market_price: 515.0,
+    market_price_updated_at: '2026-12-01',
+    store: 'LEGO.com',
+    quantity: 1,
+    condition: 'Built',
+    location: 'Living Room Display Shelf',
+    notes: 'Black Friday VIP 2x points + GWP bonus.',
+    created_at: '2025-11-28T18:00:00.000Z',
+    updated_at: '2026-12-01T12:00:00.000Z',
+  },
+  {
+    id: 'demo-75192',
+    set_number: '75192',
+    name: 'Millennium Falcon (UCS)',
+    theme: 'Star Wars',
+    release_year: 2017,
+    pieces: 7541,
+    image_url: 'https://cdn.rebrickable.com/media/sets/75192-1.jpg',
+    purchase_date: '2026-05-04',
+    purchase_price: 739.99,
+    retail_price: 849.99,
+    market_price: 860.0,
+    market_price_updated_at: '2026-12-01',
+    store: 'Costco',
+    quantity: 1,
+    condition: 'Sealed (MISB)',
+    location: 'Closet Top Shelf',
+    notes: 'May the 4th deal — keeping sealed until display coffee table is ready.',
+    created_at: '2026-05-04T15:30:00.000Z',
+    updated_at: '2026-12-01T12:00:00.000Z',
+  },
+  {
+    id: 'demo-10311',
+    set_number: '10311',
+    name: 'Orchid',
+    theme: 'Botanicals',
+    release_year: 2022,
+    pieces: 608,
+    image_url: 'https://cdn.rebrickable.com/media/sets/10311-1.jpg',
+    purchase_date: '2026-02-14',
+    purchase_price: 39.99,
+    retail_price: 49.99,
+    market_price: 48.0,
+    market_price_updated_at: '2026-11-15',
+    store: 'Target',
+    quantity: 1,
+    condition: 'Built',
+    location: 'Home Office Desk',
+    notes: '20% off sale at Target.',
+    created_at: '2026-02-14T19:00:00.000Z',
+    updated_at: '2026-11-15T10:00:00.000Z',
+  },
+  {
+    id: 'demo-42143',
+    set_number: '42143',
+    name: 'Ferrari Daytona SP3',
+    theme: 'Technic',
+    release_year: 2022,
+    pieces: 3778,
+    image_url: 'https://cdn.rebrickable.com/media/sets/42143-1.jpg',
+    purchase_date: '2026-08-19',
+    purchase_price: 379.0,
+    retail_price: 449.99,
+    market_price: 465.0,
+    market_price_updated_at: '2026-12-01',
+    store: 'Amazon',
+    quantity: 1,
+    condition: 'In Progress',
+    location: 'Study Table',
+    notes: 'Currently on Box 2 (gearbox assembly).',
+    created_at: '2026-08-19T21:00:00.000Z',
+    updated_at: '2026-12-01T12:00:00.000Z',
+  },
+];
+
+function generateId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `lego-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function isUsingDemoData(): boolean {
+  return localStorage.getItem(DEMO_FLAG_KEY) === 'true';
+}
+
+export function clearDemoFlag(): void {
+  localStorage.removeItem(DEMO_FLAG_KEY);
+}
+
+function readLocalSets(): LegoSet[] {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) {
+    // Seed sample collection on very first launch so charts & cards are immediately testable
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(DEMO_SETS));
+    localStorage.setItem(DEMO_FLAG_KEY, 'true');
+    return DEMO_SETS;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LegoSet[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalSets(sets: LegoSet[]): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(sets));
+}
+
+async function getActiveSupabaseUserId(): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data } = await supabase.auth.getUser();
+  return data.user?.id ?? null;
+}
+
+export async function loadSets(): Promise<{ sets: LegoSet[]; mode: 'supabase' | 'local' }> {
+  const userId = await getActiveSupabaseUserId();
+  if (userId && supabase) {
+    const { data, error } = await supabase
+      .from('lego_sets')
+      .select('*')
+      .order('purchase_date', { ascending: false });
+
+    if (error) {
+      throw new Error(`Failed to load from Supabase: ${error.message}`);
+    }
+    return { sets: (data ?? []) as LegoSet[], mode: 'supabase' };
+  }
+
+  return { sets: readLocalSets(), mode: 'local' };
+}
+
+export async function saveSet(input: LegoSetInput): Promise<LegoSet> {
+  const now = new Date().toISOString();
+  const userId = await getActiveSupabaseUserId();
+
+  if (userId && supabase) {
+    const payload = {
+      ...input,
+      user_id: userId,
+      updated_at: now,
+    };
+
+    if (input.id) {
+      const { data, error } = await supabase
+        .from('lego_sets')
+        .update(payload)
+        .eq('id', input.id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data as LegoSet;
+    } else {
+      const { data, error } = await supabase
+        .from('lego_sets')
+        .insert({ ...payload, created_at: now })
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data as LegoSet;
+    }
+  }
+
+  // LocalStorage mode
+  const existing = readLocalSets();
+  clearDemoFlag();
+
+  if (input.id) {
+    const idx = existing.findIndex((s) => s.id === input.id);
+    const updated: LegoSet = {
+      ...input,
+      id: input.id,
+      created_at: idx >= 0 ? existing[idx].created_at : now,
+      updated_at: now,
+    };
+    if (idx >= 0) {
+      existing[idx] = updated;
+    } else {
+      existing.unshift(updated);
+    }
+    writeLocalSets(existing);
+    return updated;
+  }
+
+  const created: LegoSet = {
+    ...input,
+    id: generateId(),
+    created_at: now,
+    updated_at: now,
+  };
+  writeLocalSets([created, ...existing]);
+  return created;
+}
+
+export async function removeSet(id: string): Promise<void> {
+  const userId = await getActiveSupabaseUserId();
+  if (userId && supabase) {
+    const { error } = await supabase.from('lego_sets').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const existing = readLocalSets().filter((s) => s.id !== id);
+  writeLocalSets(existing);
+}
+
+export async function clearAllLocalSets(): Promise<void> {
+  clearDemoFlag();
+  writeLocalSets([]);
+}
+
+export async function restoreDemoLocalSets(): Promise<LegoSet[]> {
+  localStorage.setItem(DEMO_FLAG_KEY, 'true');
+  writeLocalSets(DEMO_SETS);
+  return DEMO_SETS;
+}
+
+export async function importSetsFromJson(rawJson: string): Promise<LegoSet[]> {
+  const parsed = JSON.parse(rawJson);
+  if (!Array.isArray(parsed)) {
+    throw new Error('JSON file must contain an array of LEGO sets.');
+  }
+
+  const now = new Date().toISOString();
+  const sanitized: LegoSet[] = parsed.map((item) => ({
+    id: typeof item.id === 'string' && item.id ? item.id : generateId(),
+    set_number: String(item.set_number ?? '').trim(),
+    name: String(item.name ?? 'Untitled Set').trim(),
+    theme: String(item.theme ?? 'Other').trim(),
+    release_year: item.release_year ? Number(item.release_year) : null,
+    pieces: item.pieces ? Number(item.pieces) : null,
+    image_url: String(item.image_url ?? ''),
+    purchase_date: String(item.purchase_date ?? now.slice(0, 10)),
+    purchase_price: Number(item.purchase_price ?? 0),
+    retail_price: item.retail_price != null && item.retail_price !== '' ? Number(item.retail_price) : null,
+    market_price: item.market_price != null && item.market_price !== '' ? Number(item.market_price) : null,
+    market_price_updated_at: item.market_price_updated_at ? String(item.market_price_updated_at) : null,
+    store: String(item.store ?? 'Other'),
+    quantity: Math.max(1, Number(item.quantity ?? 1)),
+    condition: item.condition || 'Sealed (MISB)',
+    location: String(item.location ?? ''),
+    notes: String(item.notes ?? ''),
+    created_at: String(item.created_at ?? now),
+    updated_at: now,
+  }));
+
+  const userId = await getActiveSupabaseUserId();
+  if (userId && supabase) {
+    const rows = sanitized.map(({ id: _ignored, ...rest }) => ({ ...rest, user_id: userId }));
+    const { data, error } = await supabase.from('lego_sets').insert(rows).select();
+    if (error) throw new Error(error.message);
+    return (data ?? []) as LegoSet[];
+  }
+
+  clearDemoFlag();
+  writeLocalSets(sanitized);
+  return sanitized;
+}
+
+function escapeCsvCell(value: unknown): string {
+  const str = value == null ? '' : String(value);
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function exportSetsToCsv(sets: LegoSet[]): void {
+  const headers = [
+    'set_number',
+    'name',
+    'theme',
+    'release_year',
+    'pieces',
+    'purchase_date',
+    'purchase_price_usd',
+    'retail_price_usd',
+    'market_price_usd',
+    'market_price_updated_at',
+    'store',
+    'quantity',
+    'total_paid_usd',
+    'total_market_value_usd',
+    'condition',
+    'location',
+    'notes',
+    'image_url',
+  ];
+
+  const rows = sets.map((s) => [
+    s.set_number,
+    s.name,
+    s.theme,
+    s.release_year,
+    s.pieces,
+    s.purchase_date,
+    s.purchase_price,
+    s.retail_price,
+    s.market_price,
+    s.market_price_updated_at,
+    s.store,
+    s.quantity,
+    (s.purchase_price * s.quantity).toFixed(2),
+    s.market_price != null ? (s.market_price * s.quantity).toFixed(2) : '',
+    s.condition,
+    s.location,
+    s.notes,
+    s.image_url,
+  ]);
+
+  const csvContent = [headers, ...rows]
+    .map((row) => row.map(escapeCsvCell).join(','))
+    .join('\n');
+
+  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+  downloadBlob(blob, `brickvault-lego-collection-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+export function exportSetsToJson(sets: LegoSet[]): void {
+  const blob = new Blob([JSON.stringify(sets, null, 2)], { type: 'application/json' });
+  downloadBlob(blob, `brickvault-backup-${new Date().toISOString().slice(0, 10)}.json`);
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

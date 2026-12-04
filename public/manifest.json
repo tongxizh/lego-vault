@@ -1,0 +1,17 @@
+{
+  "name": "BrickVault — LEGO Collection Tracker",
+  "short_name": "BrickVault",
+  "description": "Personal LEGO inventory, purchase ledger, and market value tracker.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#D01012",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,141 @@
+import { ExternalLink, Pencil } from 'lucide-react';
+import type { LegoSet } from '../types';
+import { calcRoi, formatInt, formatUSD, getConditionBadgeClass } from '../lib/format';
+import { getMarketPriceLinks } from '../lib/marketLinks';
+
+interface SetTableProps {
+  sets: LegoSet[];
+  onEdit: (set: LegoSet) => void;
+}
+
+export function SetTable({ sets, onEdit }: SetTableProps) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[11px]">
+            <tr>
+              <th className="py-3 px-4">Set</th>
+              <th className="py-3 px-3">Theme</th>
+              <th className="py-3 px-3">Status</th>
+              <th className="py-3 px-3">Store / Date</th>
+              <th className="py-3 px-3 text-right">Pieces</th>
+              <th className="py-3 px-3 text-right">Paid (USD)</th>
+              <th className="py-3 px-3 text-right">Market (USD)</th>
+              <th className="py-3 px-3 text-right">ROI</th>
+              <th className="py-3 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {sets.map((set) => {
+              const roi = calcRoi(set);
+              const links = getMarketPriceLinks(set.set_number, set.name);
+              const bricklink = links[0];
+              const brickeconomy = links[1];
+
+              return (
+                <tr key={set.id} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="py-3 px-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center overflow-hidden shrink-0">
+                        {set.image_url ? (
+                          <img
+                            src={set.image_url}
+                            alt={set.name}
+                            className="w-full h-full object-contain p-0.5"
+                          />
+                        ) : (
+                          <span className="font-mono text-[10px] font-bold text-slate-500">
+                            {set.set_number}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate max-w-[220px]">
+                          {set.name}
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500">
+                          #{set.set_number}
+                          {set.quantity > 1 && (
+                            <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-sans font-semibold">
+                              ×{set.quantity}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-3 px-3 text-slate-700 whitespace-nowrap">{set.theme}</td>
+                  <td className="py-3 px-3 whitespace-nowrap">
+                    <span
+                      className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full border ${getConditionBadgeClass(
+                        set.condition
+                      )}`}
+                    >
+                      {set.condition}
+                    </span>
+                  </td>
+                  <td className="py-3 px-3 whitespace-nowrap">
+                    <div className="font-medium text-slate-800">{set.store}</div>
+                    <div className="text-[11px] text-slate-400">{set.purchase_date}</div>
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono text-slate-600">
+                    {formatInt(set.pieces)}
+                  </td>
+                  <td className="py-3 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">
+                    {formatUSD(set.purchase_price * set.quantity)}
+                  </td>
+                  <td className="py-3 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">
+                    {set.market_price != null
+                      ? formatUSD(set.market_price * set.quantity)
+                      : '—'}
+                  </td>
+                  <td className="py-3 px-3 text-right whitespace-nowrap font-semibold">
+                    {roi ? (
+                      <span className={roi.diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
+                        {roi.diff >= 0 ? '+' : ''}
+                        {roi.pct.toFixed(1)}%
+                      </span>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1">
+                      <a
+                        href={bricklink.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium inline-flex items-center gap-1"
+                        title="BrickLink Price Guide"
+                      >
+                        BL <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <a
+                        href={brickeconomy.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium inline-flex items-center gap-1"
+                        title="BrickEconomy Valuation"
+                      >
+                        BE <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => onEdit(set)}
+                        className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                        title="Edit set"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

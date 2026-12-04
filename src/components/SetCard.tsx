@@ -1,0 +1,241 @@
+import { useState } from 'react';
+import {
+  Calendar,
+  ExternalLink,
+  MapPin,
+  Pencil,
+  Store,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import type { LegoSet } from '../types';
+import {
+  calcCentsPerPiece,
+  calcRoi,
+  formatInt,
+  formatUSD,
+  getConditionBadgeClass,
+} from '../lib/format';
+import { getMarketPriceLinks } from '../lib/marketLinks';
+
+interface SetCardProps {
+  set: LegoSet;
+  onEdit: (set: LegoSet) => void;
+  onQuickPriceUpdate: (set: LegoSet, newMarketPrice: number) => Promise<void>;
+}
+
+export function SetCard({ set, onEdit, onQuickPriceUpdate }: SetCardProps) {
+  const [imgError, setImgError] = useState(false);
+  const [showPriceMenu, setShowPriceMenu] = useState(false);
+  const [editingPrice, setEditingPrice] = useState(false);
+  const [priceDraft, setPriceDraft] = useState(
+    set.market_price != null ? String(set.market_price) : ''
+  );
+  const [savingPrice, setSavingPrice] = useState(false);
+
+  const roi = calcRoi(set);
+  const cpp = calcCentsPerPiece(set);
+  const marketLinks = getMarketPriceLinks(set.set_number, set.name);
+
+  async function handleSaveQuickPrice(e: React.FormEvent) {
+    e.preventDefault();
+    const num = Number(priceDraft);
+    if (Number.isNaN(num) || num < 0) return;
+    setSavingPrice(true);
+    try {
+      await onQuickPriceUpdate(set, num);
+      setEditingPrice(false);
+    } finally {
+      setSavingPrice(false);
+    }
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow flex flex-col overflow-hidden">
+      {/* Top Thumbnail + Badges */}
+      <div className="relative h-44 bg-slate-100/80 flex items-center justify-center p-4 border-b border-slate-100">
+        {set.image_url && !imgError ? (
+          <img
+            src={set.image_url}
+            alt={set.name}
+            loading="lazy"
+            onError={() => setImgError(true)}
+            className="max-h-full max-w-full object-contain drop-shadow-xs"
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center text-slate-400">
+            <div className="w-16 h-10 rounded-lg bg-[#D01012]/10 border border-[#D01012]/20 flex items-center justify-center font-mono font-bold text-[#D01012] text-sm">
+              #{set.set_number || 'LEGO'}
+            </div>
+            <span className="text-[11px] mt-1.5">No box image</span>
+          </div>
+        )}
+
+        {/* Set Number Pill */}
+        <span className="absolute top-3 left-3 bg-slate-900/85 text-white text-xs font-mono font-semibold px-2.5 py-0.5 rounded-full">
+          #{set.set_number}
+        </span>
+
+        {/* Quantity Badge if > 1 */}
+        {set.quantity > 1 && (
+          <span className="absolute bottom-3 left-3 bg-[#FFD500] text-slate-900 text-xs font-bold px-2 py-0.5 rounded-full shadow-xs">
+            ×{set.quantity}
+          </span>
+        )}
+
+        {/* Condition Badge */}
+        <span
+          className={`absolute top-3 right-3 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${getConditionBadgeClass(
+            set.condition
+          )}`}
+        >
+          {set.condition}
+        </span>
+      </div>
+
+      {/* Main Details */}
+      <div className="p-4 flex-1 flex flex-col gap-3">
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="font-semibold text-slate-900 leading-snug line-clamp-2">{set.name}</h3>
+            <button
+              type="button"
+              onClick={() => onEdit(set)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0"
+              title="Edit set"
+            >
+              <Pencil className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="font-medium text-slate-700">{set.theme}</span>
+            {set.release_year && <span>· {set.release_year}</span>}
+            {set.pieces && <span>· {formatInt(set.pieces)} pcs</span>}
+            {cpp != null && <span className="text-slate-400">({cpp.toFixed(1)}¢/pc)</span>}
+          </p>
+        </div>
+
+        {/* Purchase Ledger Row */}
+        <div className="grid grid-cols-2 gap-2 bg-slate-50 rounded-xl p-2.5 text-xs">
+          <div>
+            <span className="text-slate-400 block text-[11px]">Paid</span>
+            <span className="font-bold text-slate-900 text-sm">
+              {formatUSD(set.purchase_price)}
+            </span>
+            {set.quantity > 1 && (
+              <span className="text-[11px] text-slate-500 block">
+                Total {formatUSD(set.purchase_price * set.quantity)}
+              </span>
+            )}
+          </div>
+          <div className="text-right">
+            <span className="text-slate-400 block text-[11px]">Est. Market</span>
+            {editingPrice ? (
+              <form onSubmit={handleSaveQuickPrice} className="flex items-center justify-end gap-1 mt-0.5">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={priceDraft}
+                  onChange={(e) => setPriceDraft(e.target.value)}
+                  className="w-20 px-1.5 py-0.5 text-xs border border-slate-300 rounded bg-white text-right"
+                  placeholder="USD"
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  disabled={savingPrice}
+                  className="px-1.5 py-0.5 text-[11px] font-semibold bg-slate-900 text-white rounded"
+                >
+                  Save
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setPriceDraft(set.market_price != null ? String(set.market_price) : '');
+                  setEditingPrice(true);
+                }}
+                className="group inline-flex flex-col items-end"
+                title="Click to quick-update market price"
+              >
+                <span className="font-bold text-slate-900 text-sm group-hover:text-[#D01012] transition-colors">
+                  {set.market_price != null ? formatUSD(set.market_price) : 'Add price'}
+                </span>
+                {roi && (
+                  <span
+                    className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${
+                      roi.diff >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                    }`}
+                  >
+                    {roi.diff >= 0 ? (
+                      <TrendingUp className="w-3 h-3" />
+                    ) : (
+                      <TrendingDown className="w-3 h-3" />
+                    )}
+                    {roi.diff >= 0 ? '+' : ''}
+                    {roi.pct.toFixed(1)}%
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Store, Date & Location Metadata */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1">
+            <Store className="w-3.5 h-3.5 text-slate-400" />
+            {set.store}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+            {set.purchase_date}
+          </span>
+          {set.location && (
+            <span className="inline-flex items-center gap-1 truncate">
+              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="truncate">{set.location}</span>
+            </span>
+          )}
+        </div>
+
+        {set.notes && (
+          <p className="text-xs text-slate-500 line-clamp-2 italic border-l-2 border-slate-200 pl-2">
+            {set.notes}
+          </p>
+        )}
+
+        {/* Footer: Check Market Price Links */}
+        <div className="mt-auto pt-2 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => setShowPriceMenu((v) => !v)}
+            className="w-full flex items-center justify-between text-xs font-medium text-slate-600 hover:text-[#D01012] py-1 transition-colors"
+          >
+            <span>Check Market Price ({set.set_number})</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+
+          {showPriceMenu && (
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {marketLinks.map((link) => (
+                <a
+                  key={link.shortLabel}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium transition-colors"
+                >
+                  <span>{link.shortLabel}</span>
+                  <ExternalLink className="w-3 h-3 opacity-60" />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

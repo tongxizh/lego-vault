@@ -1,0 +1,541 @@
+import { useState } from 'react';
+import { ExternalLink, Loader2, Sparkles, Trash2, X } from 'lucide-react';
+import {
+  CONDITIONS,
+  THEME_PRESETS,
+  US_STORE_PRESETS,
+  type LegoCondition,
+  type LegoSet,
+  type LegoSetInput,
+} from '../types';
+import { getMarketPriceLinks } from '../lib/marketLinks';
+import { lookupSetOnRebrickable } from '../lib/rebrickable';
+
+interface SetFormModalProps {
+  initialSet: LegoSet | null;
+  onClose: () => void;
+  onSave: (input: LegoSetInput) => Promise<void>;
+  onDelete?: (id: string) => Promise<void>;
+  onOpenSettings: () => void;
+}
+
+export function SetFormModal({
+  initialSet,
+  onClose,
+  onSave,
+  onDelete,
+  onOpenSettings,
+}: SetFormModalProps) {
+  const today = new Date().toISOString().slice(0, 10);
+
+  const [setNumber, setSetNumber] = useState(initialSet?.set_number ?? '');
+  const [name, setName] = useState(initialSet?.name ?? '');
+  const [theme, setTheme] = useState(initialSet?.theme ?? 'Icons');
+  const [releaseYear, setReleaseYear] = useState(
+    initialSet?.release_year != null ? String(initialSet.release_year) : ''
+  );
+  const [pieces, setPieces] = useState(
+    initialSet?.pieces != null ? String(initialSet.pieces) : ''
+  );
+  const [imageUrl, setImageUrl] = useState(initialSet?.image_url ?? '');
+
+  const [purchaseDate, setPurchaseDate] = useState(initialSet?.purchase_date ?? today);
+  const [purchasePrice, setPurchasePrice] = useState(
+    initialSet ? String(initialSet.purchase_price) : ''
+  );
+  const [retailPrice, setRetailPrice] = useState(
+    initialSet?.retail_price != null ? String(initialSet.retail_price) : ''
+  );
+  const [marketPrice, setMarketPrice] = useState(
+    initialSet?.market_price != null ? String(initialSet.market_price) : ''
+  );
+  const [store, setStore] = useState(initialSet?.store ?? 'LEGO.com');
+  const [customStore, setCustomStore] = useState(
+    initialSet && !US_STORE_PRESETS.includes(initialSet.store as (typeof US_STORE_PRESETS)[number])
+      ? initialSet.store
+      : ''
+  );
+  const [quantity, setQuantity] = useState(initialSet ? String(initialSet.quantity) : '1');
+  const [condition, setCondition] = useState<LegoCondition>(
+    initialSet?.condition ?? 'Sealed (MISB)'
+  );
+  const [location, setLocation] = useState(initialSet?.location ?? '');
+  const [notes, setNotes] = useState(initialSet?.notes ?? '');
+
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupMsg, setLookupMsg] = useState<{ type: 'error' | 'info' | 'success'; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const isCustomStore =
+    store === 'Other' ||
+    !US_STORE_PRESETS.includes(store as (typeof US_STORE_PRESETS)[number]);
+
+  const marketLinks = setNumber.trim() ? getMarketPriceLinks(setNumber, name) : [];
+
+  async function handleAutoFill() {
+    if (!setNumber.trim()) {
+      setLookupMsg({ type: 'error', text: 'Enter a LEGO set number first (e.g., 10316).' });
+      return;
+    }
+    setLookingUp(true);
+    setLookupMsg(null);
+    try {
+      const info = await lookupSetOnRebrickable(setNumber);
+      setSetNumber(info.set_number);
+      if (info.name) setName(info.name);
+      if (info.theme) setTheme(info.theme);
+      if (info.release_year) setReleaseYear(String(info.release_year));
+      if (info.pieces) setPieces(String(info.pieces));
+      if (info.image_url) setImageUrl(info.image_url);
+      setLookupMsg({
+        type: 'success',
+        text: `Loaded "${info.name}" (${info.pieces ?? '?'} pcs) from Rebrickable!`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lookup failed';
+      if (msg === 'NO_API_KEY') {
+        setLookupMsg({
+          type: 'info',
+          text: 'Add your free Rebrickable API Key in Settings to enable 1-click Auto-Fill.',
+        });
+      } else {
+        setLookupMsg({ type: 'error', text: msg });
+      }
+    } finally {
+      setLookingUp(false);
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!setNumber.trim() || !name.trim()) return;
+    setSaving(true);
+
+    const parsedMarket = marketPrice.trim() !== '' ? Number(marketPrice) : null;
+    const marketChanged = parsedMarket !== initialSet?.market_price;
+
+    const finalStore = isCustomStore && customStore.trim() ? customStore.trim() : store;
+
+    const payload: LegoSetInput = {
+      ...(initialSet ? { id: initialSet.id } : {}),
+      set_number: setNumber.trim(),
+      name: name.trim(),
+      theme: theme.trim() || 'Other',
+      release_year: releaseYear.trim() ? Number(releaseYear) : null,
+      pieces: pieces.trim() ? Number(pieces) : null,
+      image_url: imageUrl.trim(),
+      purchase_date: purchaseDate || today,
+      purchase_price: purchasePrice.trim() ? Number(purchasePrice) : 0,
+      retail_price: retailPrice.trim() ? Number(retailPrice) : null,
+      market_price: parsedMarket,
+      market_price_updated_at:
+        parsedMarket != null
+          ? marketChanged
+            ? today
+            : initialSet?.market_price_updated_at ?? today
+          : null,
+      store: finalStore,
+      quantity: Math.max(1, Number(quantity) || 1),
+      condition,
+      location: location.trim(),
+      notes: notes.trim(),
+    };
+
+    try {
+      await onSave(payload);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl shadow-xl max-h-[92vh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">
+              {initialSet ? `Edit Set #${initialSet.set_number}` : 'Add New LEGO Set'}
+            </h2>
+            <p className="text-xs text-slate-500">
+              Record purchase details in USD & check current market valuation
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-full hover:bg-slate-100 text-slate-500"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <form onSubmit={handleSubmit} className="overflow-y-auto p-5 space-y-5 flex-1">
+          {/* Spotlight Set # + Auto-Fill */}
+          <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl p-3.5 space-y-2.5">
+            <label className="block text-xs font-semibold text-amber-900">
+              LEGO Set Number *
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                required
+                value={setNumber}
+                onChange={(e) => setSetNumber(e.target.value)}
+                placeholder="e.g., 10316 or 75192"
+                className="flex-1 px-3 py-2 bg-white border border-amber-300 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+              />
+              <button
+                type="button"
+                onClick={handleAutoFill}
+                disabled={lookingUp}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors disabled:opacity-60 shrink-0"
+              >
+                {lookingUp ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4 text-[#FFD500]" />
+                )}
+                <span>Auto-Fill</span>
+              </button>
+            </div>
+
+            {lookupMsg && (
+              <div
+                className={`text-xs flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg ${
+                  lookupMsg.type === 'success'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : lookupMsg.type === 'info'
+                    ? 'bg-sky-100 text-sky-800'
+                    : 'bg-rose-100 text-rose-800'
+                }`}
+              >
+                <span>{lookupMsg.text}</span>
+                {lookupMsg.type === 'info' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenSettings();
+                    }}
+                    className="underline font-semibold shrink-0"
+                  >
+                    Open Settings
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Basic Set Info */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">Set Name *</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g., The Lord of the Rings: Rivendell"
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Theme</label>
+              <input
+                list="lego-themes"
+                value={theme}
+                onChange={(e) => setTheme(e.target.value)}
+                placeholder="Star Wars, Icons, Technic..."
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+              />
+              <datalist id="lego-themes">
+                {THEME_PRESETS.map((t) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Pieces</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={pieces}
+                  onChange={(e) => setPieces(e.target.value)}
+                  placeholder="e.g., 6167"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Year</label>
+                <input
+                  type="number"
+                  min="1958"
+                  max="2035"
+                  value={releaseYear}
+                  onChange={(e) => setReleaseYear(e.target.value)}
+                  placeholder="2025"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Purchase Ledger */}
+          <div className="border-t border-slate-100 pt-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+              Purchase Details (USD)
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Purchase Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={purchaseDate}
+                  onChange={(e) => setPurchaseDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Price Paid ($) *
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  value={purchasePrice}
+                  onChange={(e) => setPurchasePrice(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Quantity</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Store *</label>
+                <select
+                  value={
+                    US_STORE_PRESETS.includes(store as (typeof US_STORE_PRESETS)[number])
+                      ? store
+                      : 'Other'
+                  }
+                  onChange={(e) => setStore(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                >
+                  {US_STORE_PRESETS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {isCustomStore && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Custom Store Name
+                  </label>
+                  <input
+                    type="text"
+                    value={customStore}
+                    onChange={(e) => setCustomStore(e.target.value)}
+                    placeholder="e.g., Local Brick Shop"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Condition</label>
+                <select
+                  value={condition}
+                  onChange={(e) => setCondition(e.target.value as LegoCondition)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                >
+                  {CONDITIONS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Official MSRP ($)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={retailPrice}
+                  onChange={(e) => setRetailPrice(e.target.value)}
+                  placeholder="Optional"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Market Price Valuation */}
+          <div className="border-t border-slate-100 pt-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Market Valuation (Optional)
+              </h3>
+              {marketLinks.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {marketLinks.slice(0, 3).map((link) => (
+                    <a
+                      key={link.shortLabel}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium"
+                    >
+                      {link.shortLabel}
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Est. Market Price ($ / unit)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={marketPrice}
+                  onChange={(e) => setMarketPrice(e.target.value)}
+                  placeholder="Check BrickLink / BrickEconomy above"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Storage / Display Location
+                </label>
+                <input
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="e.g., Office Shelf, Closet"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Image & Notes */}
+          <div className="border-t border-slate-100 pt-4 space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Image URL (auto-filled by Rebrickable or paste any link)
+              </label>
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://cdn.rebrickable.com/media/sets/10316-1.jpg"
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Notes</label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="GWP included, box condition, discount code..."
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+              />
+            </div>
+          </div>
+
+          {/* Footer Buttons */}
+          <div className="flex items-center justify-between pt-3 border-t border-slate-100 gap-3">
+            {initialSet && onDelete ? (
+              confirmDelete ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onDelete(initialSet.id);
+                      onClose();
+                    }}
+                    className="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
+                  >
+                    Confirm Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-2.5 py-2 text-xs text-slate-500 hover:text-slate-800"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-semibold"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Delete</span>
+                </button>
+              )
+            ) : (
+              <div />
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded-xl bg-[#D01012] hover:bg-[#b50e10] text-white text-sm font-semibold shadow-xs disabled:opacity-60"
+              >
+                {saving ? 'Saving...' : initialSet ? 'Save Changes' : 'Add to Vault'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
