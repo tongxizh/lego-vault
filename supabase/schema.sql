@@ -12,6 +12,8 @@ create table if not exists public.lego_sets (
   set_number text not null,
   name text not null,
   theme text not null default 'Other',
+  category text not null default 'Purchase'
+    check (category in ('Purchase', 'GWP', 'Insiders Reward', 'Gift', 'Promo / Polybag')),
   release_year integer,
   pieces integer,
   image_url text default '',
@@ -42,6 +44,7 @@ create index if not exists idx_lego_sets_user_id on public.lego_sets (user_id);
 create index if not exists idx_lego_sets_set_number on public.lego_sets (set_number);
 create index if not exists idx_lego_sets_purchase_date on public.lego_sets (purchase_date desc);
 create index if not exists idx_lego_sets_theme on public.lego_sets (theme);
+create index if not exists idx_lego_sets_category on public.lego_sets (category);
 
 -- 3. Auto-update updated_at timestamp on edits
 create or replace function public.set_updated_at()
@@ -131,3 +134,17 @@ from public.lego_sets
 where condition <> 'Wishlist'
 group by theme
 order by total_spent_usd desc;
+
+create or replace view public.v_lego_by_category
+with (security_invoker = true) as
+select
+  category,
+  count(*) as distinct_sets,
+  coalesce(sum(quantity), 0) as total_boxes,
+  coalesce(sum(coalesce(pieces, 0) * quantity), 0) as total_pieces,
+  coalesce(sum(purchase_price * quantity), 0)::numeric(12, 2) as total_spent_usd,
+  coalesce(sum(coalesce(market_price, purchase_price) * quantity), 0)::numeric(12, 2) as est_market_value_usd
+from public.lego_sets
+where condition not in ('Wishlist', 'Sold', 'Gifted / Lost')
+group by category
+order by est_market_value_usd desc;

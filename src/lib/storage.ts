@@ -3,6 +3,7 @@ import { isSupabaseConfigured, supabase } from './supabase';
 
 const STORAGE_KEY = 'brickvault_lego_sets_v1';
 const DEMO_FLAG_KEY = 'brickvault_is_demo_v1';
+let supabaseHasCategoryColumn: boolean | null = null;
 
 export const DEMO_SETS: LegoSet[] = [
   {
@@ -10,6 +11,7 @@ export const DEMO_SETS: LegoSet[] = [
     set_number: '10316',
     name: 'The Lord of the Rings: Rivendell',
     theme: 'Lord of the Rings',
+    category: 'Purchase',
     release_year: 2023,
     pieces: 6167,
     image_url: 'https://cdn.rebrickable.com/media/sets/10316-1.jpg',
@@ -33,6 +35,7 @@ export const DEMO_SETS: LegoSet[] = [
     set_number: '75192',
     name: 'Millennium Falcon (UCS)',
     theme: 'Star Wars',
+    category: 'Purchase',
     release_year: 2017,
     pieces: 7541,
     image_url: 'https://cdn.rebrickable.com/media/sets/75192-1.jpg',
@@ -56,6 +59,7 @@ export const DEMO_SETS: LegoSet[] = [
     set_number: '10311',
     name: 'Orchid',
     theme: 'Botanicals',
+    category: 'Purchase',
     release_year: 2022,
     pieces: 608,
     image_url: 'https://cdn.rebrickable.com/media/sets/10311-1.jpg',
@@ -79,6 +83,7 @@ export const DEMO_SETS: LegoSet[] = [
     set_number: '42143',
     name: 'Ferrari Daytona SP3',
     theme: 'Technic',
+    category: 'Purchase',
     release_year: 2022,
     pieces: 3778,
     image_url: 'https://cdn.rebrickable.com/media/sets/42143-1.jpg',
@@ -124,7 +129,13 @@ function readLocalSets(): LegoSet[] {
   }
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as LegoSet[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Partial<LegoSet>[]).map((s) => ({
+      ...(s as LegoSet),
+      category: s.category || 'Purchase',
+      sold_price: s.sold_price ?? null,
+      sold_date: s.sold_date ?? null,
+    }));
   } catch {
     return [];
   }
@@ -151,7 +162,17 @@ export async function loadSets(): Promise<{ sets: LegoSet[]; mode: 'supabase' | 
     if (error) {
       throw new Error(`Failed to load from Supabase: ${error.message}`);
     }
-    return { sets: (data ?? []) as LegoSet[], mode: 'supabase' };
+    const rows = (data ?? []) as Partial<LegoSet>[];
+    if (rows.length > 0) {
+      supabaseHasCategoryColumn = 'category' in rows[0];
+    }
+    const normalized: LegoSet[] = rows.map((s) => ({
+      ...(s as LegoSet),
+      category: s.category || 'Purchase',
+      sold_price: s.sold_price ?? null,
+      sold_date: s.sold_date ?? null,
+    }));
+    return { sets: normalized, mode: 'supabase' };
   }
 
   return { sets: readLocalSets(), mode: 'local' };
@@ -162,7 +183,7 @@ export async function saveSet(input: LegoSetInput): Promise<LegoSet> {
   const userId = await getActiveSupabaseUserId();
 
   if (userId && supabase) {
-    const { sold_price, sold_date, ...baseFields } = input;
+    const { sold_price, sold_date, category, ...baseFields } = input;
     const payload: Record<string, unknown> = {
       ...baseFields,
       user_id: userId,
@@ -172,6 +193,10 @@ export async function saveSet(input: LegoSetInput): Promise<LegoSet> {
     if (input.condition === 'Sold' || sold_price != null || sold_date != null) {
       payload.sold_price = sold_price;
       payload.sold_date = sold_date;
+    }
+    // Send category when column exists or user picked a non-default category
+    if (supabaseHasCategoryColumn !== false || (category && category !== 'Purchase')) {
+      payload.category = category || 'Purchase';
     }
 
     if (input.id) {
@@ -260,6 +285,7 @@ export async function importSetsFromJson(rawJson: string): Promise<LegoSet[]> {
     set_number: String(item.set_number ?? '').trim(),
     name: String(item.name ?? 'Untitled Set').trim(),
     theme: String(item.theme ?? 'Other').trim(),
+    category: item.category || 'Purchase',
     release_year: item.release_year ? Number(item.release_year) : null,
     pieces: item.pieces ? Number(item.pieces) : null,
     image_url: String(item.image_url ?? ''),
@@ -305,6 +331,7 @@ export function exportSetsToCsv(sets: LegoSet[]): void {
     'set_number',
     'name',
     'theme',
+    'category',
     'release_year',
     'pieces',
     'purchase_date',
@@ -329,6 +356,7 @@ export function exportSetsToCsv(sets: LegoSet[]): void {
     s.set_number,
     s.name,
     s.theme,
+    s.category || 'Purchase',
     s.release_year,
     s.pieces,
     s.purchase_date,

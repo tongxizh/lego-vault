@@ -1,4 +1,4 @@
-import type { LegoCondition, LegoSet } from '../types';
+import type { LegoCategory, LegoCondition, LegoSet } from '../types';
 
 export function formatUSD(amount: number | null | undefined): string {
   if (amount == null || Number.isNaN(amount)) return '—';
@@ -15,19 +15,47 @@ export function formatInt(n: number | null | undefined): string {
   return new Intl.NumberFormat('en-US').format(Math.round(n));
 }
 
-export function calcRoi(set: LegoSet): { diff: number; pct: number } | null {
+export interface RoiResult {
+  diff: number;
+  pct: number | null;
+  isFree: boolean;
+}
+
+export function calcRoi(set: LegoSet): RoiResult | null {
   const referencePrice = set.condition === 'Sold' ? set.sold_price : set.market_price;
-  if (referencePrice == null || set.purchase_price <= 0) return null;
-  const paid = set.purchase_price * set.quantity;
+  if (referencePrice == null) return null;
+
   const value = referencePrice * set.quantity;
+  if (set.purchase_price <= 0) {
+    if (value <= 0) return null;
+    return { diff: value, pct: null, isFree: true };
+  }
+
+  const paid = set.purchase_price * set.quantity;
   const diff = value - paid;
   const pct = (diff / paid) * 100;
-  return { diff, pct };
+  return { diff, pct, isFree: false };
 }
 
 export function calcCentsPerPiece(set: LegoSet): number | null {
   if (!set.pieces || set.pieces <= 0 || set.purchase_price <= 0) return null;
   return (set.purchase_price / set.pieces) * 100;
+}
+
+export function getCategoryBadgeClass(category: LegoCategory): string {
+  switch (category) {
+    case 'GWP':
+      return 'bg-rose-100 text-rose-800 border-rose-200';
+    case 'Insiders Reward':
+      return 'bg-violet-100 text-violet-800 border-violet-200';
+    case 'Gift':
+      return 'bg-teal-100 text-teal-800 border-teal-200';
+    case 'Promo / Polybag':
+      return 'bg-cyan-100 text-cyan-800 border-cyan-200';
+    case 'Purchase':
+    default:
+      return 'bg-slate-100 text-slate-600 border-slate-200';
+  }
 }
 
 export function getConditionBadgeClass(condition: LegoCondition): string {

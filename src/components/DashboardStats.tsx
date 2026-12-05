@@ -1,5 +1,5 @@
-import { Box, DollarSign, Layers, TrendingDown, TrendingUp } from 'lucide-react';
-import { isActiveOwnedCondition, type LegoSet } from '../types';
+import { Box, DollarSign, Gift, Layers, TrendingDown, TrendingUp } from 'lucide-react';
+import { isActiveOwnedCondition, isFreeCategory, type LegoSet } from '../types';
 import { calcCentsPerPiece, calcRoi, formatInt, formatUSD } from '../lib/format';
 
 interface DashboardStatsProps {
@@ -20,6 +20,14 @@ export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
   const realizedPnl = soldProceeds - soldCost;
 
   const totalBoxes = owned.reduce((acc, s) => acc + s.quantity, 0);
+  const paidOwned = owned.filter((s) => !isFreeCategory(s.category) && s.purchase_price > 0);
+  const paidBoxes = paidOwned.reduce((acc, s) => acc + s.quantity, 0);
+  const freeOwned = owned.filter((s) => isFreeCategory(s.category) || s.purchase_price === 0);
+  const freeBoxes = freeOwned.reduce((acc, s) => acc + s.quantity, 0);
+  const freeMarketValue = freeOwned.reduce(
+    (acc, s) => acc + (s.market_price ?? 0) * s.quantity,
+    0
+  );
   const totalPieces = owned.reduce((acc, s) => acc + (s.pieces ?? 0) * s.quantity, 0);
   const totalSpent = owned.reduce((acc, s) => acc + s.purchase_price * s.quantity, 0);
   const totalMarketValue = owned.reduce(
@@ -69,7 +77,10 @@ export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
 
   const topRoi = owned
     .map((s) => ({ set: s, roi: calcRoi(s) }))
-    .filter((x): x is { set: LegoSet; roi: { diff: number; pct: number } } => x.roi !== null)
+    .filter(
+      (x): x is { set: LegoSet; roi: { diff: number; pct: number; isFree: boolean } } =>
+        x.roi !== null && x.roi.pct !== null
+    )
     .sort((a, b) => b.roi.pct - a.roi.pct)
     .slice(0, 5);
 
@@ -101,7 +112,9 @@ export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            {soldBoxes > 0
+            {freeBoxes > 0
+              ? `Includes ${freeBoxes} GWP / Free`
+              : soldBoxes > 0
               ? `${soldBoxes} sold (${realizedPnl >= 0 ? '+' : ''}${formatUSD(realizedPnl)})`
               : wishlistCount > 0
               ? `+ ${wishlistCount} on wishlist`
@@ -118,7 +131,7 @@ export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
             {formatUSD(totalSpent)}
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Avg {totalBoxes > 0 ? formatUSD(totalSpent / totalBoxes) : '$0.00'} / box
+            Avg {paidBoxes > 0 ? formatUSD(totalSpent / paidBoxes) : '$0.00'} / paid box
           </p>
         </div>
 
@@ -161,6 +174,28 @@ export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
           </p>
         </div>
       </div>
+
+      {/* Free / GWP Bonus Summary Banner (Analytics view) */}
+      {!compact && freeBoxes > 0 && (
+        <div className="bg-rose-50/70 border border-rose-200/80 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+              <Gift className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-rose-950">
+                GWP & Free Bonus Collection ({freeBoxes} {freeBoxes === 1 ? 'set' : 'sets'})
+              </h3>
+              <p className="text-xs text-rose-700 mt-0.5">
+                Estimated market value earned from $0 GWPs, Insiders Rewards & Gifts
+              </p>
+            </div>
+          </div>
+          <div className="text-lg font-bold text-emerald-700">
+            +{formatUSD(freeMarketValue)}
+          </div>
+        </div>
+      )}
 
       {/* Realized P&L Summary Banner for Sold Sets (Analytics view) */}
       {!compact && soldSets.length > 0 && (

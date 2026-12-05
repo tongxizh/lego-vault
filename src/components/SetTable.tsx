@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
 import type { LegoSet } from '../types';
-import { calcRoi, formatInt, formatUSD, getConditionBadgeClass } from '../lib/format';
+import {
+  calcRoi,
+  formatInt,
+  formatUSD,
+  getCategoryBadgeClass,
+  getConditionBadgeClass,
+} from '../lib/format';
 import { getMarketPriceLinks } from '../lib/marketLinks';
 
 interface SetTableProps {
@@ -57,11 +63,20 @@ export function SetTable({ sets, onEdit, onDelete }: SetTableProps) {
                         <div className="font-semibold text-slate-900 truncate max-w-[220px]">
                           {set.name}
                         </div>
-                        <div className="font-mono text-[11px] text-slate-500">
-                          #{set.set_number}
+                        <div className="font-mono text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                          <span>#{set.set_number}</span>
                           {set.quantity > 1 && (
-                            <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-sans font-semibold">
+                            <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-sans font-semibold">
                               ×{set.quantity}
+                            </span>
+                          )}
+                          {set.category && set.category !== 'Purchase' && (
+                            <span
+                              className={`px-1.5 py-0.2 rounded-full border font-sans text-[10px] font-semibold ${getCategoryBadgeClass(
+                                set.category
+                              )}`}
+                            >
+                              {set.category}
                             </span>
                           )}
                         </div>
@@ -102,8 +117,9 @@ export function SetTable({ sets, onEdit, onDelete }: SetTableProps) {
                   <td className="py-3 px-3 text-right whitespace-nowrap font-semibold">
                     {roi ? (
                       <span className={roi.diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
-                        {roi.diff >= 0 ? '+' : ''}
-                        {roi.pct.toFixed(1)}%
+                        {roi.pct != null
+                          ? `${roi.diff >= 0 ? '+' : ''}${roi.pct.toFixed(1)}%`
+                          : `+${formatUSD(roi.diff)} Free`}
                       </span>
                     ) : (
                       <span className="text-slate-300">—</span>

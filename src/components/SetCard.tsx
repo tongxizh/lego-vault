@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Calendar,
   ExternalLink,
+  Gift,
   MapPin,
   Pencil,
   Store,
@@ -15,6 +16,7 @@ import {
   calcRoi,
   formatInt,
   formatUSD,
+  getCategoryBadgeClass,
   getConditionBadgeClass,
 } from '../lib/format';
 import { getMarketPriceLinks } from '../lib/marketLinks';
@@ -80,12 +82,24 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
           #{set.set_number}
         </span>
 
-        {/* Quantity Badge if > 1 */}
-        {set.quantity > 1 && (
-          <span className="absolute bottom-3 left-3 bg-[#FFD500] text-slate-900 text-xs font-bold px-2 py-0.5 rounded-full shadow-xs">
-            ×{set.quantity}
-          </span>
-        )}
+        {/* Quantity & Category Badges */}
+        <div className="absolute bottom-3 left-3 flex items-center gap-1.5">
+          {set.quantity > 1 && (
+            <span className="bg-[#FFD500] text-slate-900 text-xs font-bold px-2 py-0.5 rounded-full shadow-xs">
+              ×{set.quantity}
+            </span>
+          )}
+          {set.category && set.category !== 'Purchase' && (
+            <span
+              className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border shadow-xs ${getCategoryBadgeClass(
+                set.category
+              )}`}
+            >
+              <Gift className="w-3 h-3" />
+              {set.category}
+            </span>
+          )}
+        </div>
 
         {/* Condition Badge */}
         <span
@@ -163,7 +177,9 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
           <div>
             <span className="text-slate-400 block text-[11px]">Paid</span>
             <span className="font-bold text-slate-900 text-sm">
-              {formatUSD(set.purchase_price)}
+              {set.purchase_price === 0 && set.category !== 'Purchase'
+                ? 'Free ($0)'
+                : formatUSD(set.purchase_price)}
             </span>
             {set.quantity > 1 && (
               <span className="text-[11px] text-slate-500 block">
@@ -187,8 +203,10 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
                     }`}
                   >
                     {roi.diff >= 0 ? '+' : ''}
-                    {formatUSD(roi.diff)} ({roi.diff >= 0 ? '+' : ''}
-                    {roi.pct.toFixed(1)}%)
+                    {formatUSD(roi.diff)}
+                    {roi.pct != null
+                      ? ` (${roi.diff >= 0 ? '+' : ''}${roi.pct.toFixed(1)}%)`
+                      : ' (Free)'}
                   </span>
                 )}
               </div>
@@ -236,8 +254,14 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
                     ) : (
                       <TrendingDown className="w-3 h-3" />
                     )}
-                    {roi.diff >= 0 ? '+' : ''}
-                    {roi.pct.toFixed(1)}%
+                    {roi.pct != null ? (
+                      <>
+                        {roi.diff >= 0 ? '+' : ''}
+                        {roi.pct.toFixed(1)}%
+                      </>
+                    ) : (
+                      <>+{formatUSD(roi.diff)} (Free)</>
+                    )}
                   </span>
                 )}
               </button>
