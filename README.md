@@ -8,9 +8,9 @@ Built with **React + TypeScript + Tailwind CSS + Supabase (PostgreSQL)** — des
 
 ## Features
 
-- **Inventory & Purchase Ledger**: Track set number, name, theme, pieces, purchase date, price paid (USD), official MSRP, store (LEGO.com, Costco, Amazon, Target, Walmart, BrickLink, etc.), quantity, condition (`Sealed (MISB)`, `Built`, `In Progress`, `Disassembled`, `Wishlist`), storage location, and notes.
+- **Inventory & Purchase Ledger**: Track set number, name, theme, acquisition category (`Purchase`, `GWP`, `Insiders Reward`, `Gift`, `Promo / Polybag`), pieces, purchase date, price paid (USD), official MSRP, store (LEGO.com, Costco, Amazon, Target, Walmart, BrickLink, etc.), quantity, condition (`Sealed (MISB)`, `Built`, `In Progress`, `Disassembled`, `Wishlist`, `Sold`, `Gifted / Lost`), sold price/date, storage location, and notes.
 - **Data Scientist Analytics**:
-  - KPI dashboard: Owned sets/boxes, Total Spent, Est. Market Value & Unrealized P&L (%), Total Bricks & Avg Cents-per-Piece (`¢/pc`).
+  - KPI dashboard: Owned sets/boxes, Total Spent, Avg Paid Price per Box (excluding `$0` GWPs), Est. Market Value & Unrealized P&L (%), GWP / Free Bonus Collection Value, Realized P&L on Sold sets, Total Bricks & Avg Cents-per-Piece (`¢/pc`).
   - Breakdowns by Store, Theme, Purchase Year, Top ROI Performers, and Best Price-per-Piece deals.
   - One-click **Export CSV** (ready for `pandas.read_csv()`) and **JSON Backup / Restore**.
 - **1-Click Market Price Check**: Every set includes direct links to **BrickLink Price Guide**, **BrickEconomy**, **eBay Sold Listings**, and **LEGO.com**, plus inline quick-update for market price.
@@ -90,3 +90,10 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
    - Add two Repository Secrets in GitHub (**Settings → Secrets and variables → Actions**):
      - `SUPABASE_URL`
      - `SUPABASE_ANON_KEY`
+
+---
+
+## Disclaimer & Usage Notice
+
+- **Trademark Disclaimer**: LEGO® is a trademark of the LEGO Group of companies which does not sponsor, authorize or endorse this project.
+- **Usage & Copyright**: All rights reserved. This repository is published for personal use and portfolio showcase only; no license is granted for commercial redistribution or resale.
