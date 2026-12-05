@@ -7,11 +7,19 @@ export type LegoCondition =
   | 'Sold'
   | 'Gifted / Lost';
 
+export type LegoCategory =
+  | 'Purchase'
+  | 'GWP'
+  | 'Insiders Reward'
+  | 'Gift'
+  | 'Promo / Polybag';
+
 export interface LegoSet {
   id: string;
   set_number: string;
   name: string;
   theme: string;
+  category: LegoCategory;
   release_year: number | null;
   pieces: number | null;
   image_url: string;
@@ -96,6 +104,23 @@ export const CONDITIONS: LegoCondition[] = [
   'Sold',
   'Gifted / Lost',
 ];
+
+export const CATEGORIES: LegoCategory[] = [
+  'Purchase',
+  'GWP',
+  'Insiders Reward',
+  'Gift',
+  'Promo / Polybag',
+];
+
+export function isFreeCategory(category: LegoCategory | undefined): boolean {
+  return (
+    category === 'GWP' ||
+    category === 'Insiders Reward' ||
+    category === 'Gift' ||
+    category === 'Promo / Polybag'
+  );
+}
 
 export function isActiveOwnedCondition(condition: LegoCondition): boolean {
   return condition !== 'Wishlist' && condition !== 'Sold' && condition !== 'Gifted / Lost';

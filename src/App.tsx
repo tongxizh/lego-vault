@@ -11,7 +11,9 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import {
+  CATEGORIES,
   CONDITIONS,
+  type LegoCategory,
   type LegoCondition,
   type LegoSet,
   type LegoSetInput,
@@ -51,6 +53,7 @@ export default function App() {
   // Search & filters
   const [search, setSearch] = useState('');
   const [conditionFilter, setConditionFilter] = useState<LegoCondition | 'ALL'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<LegoCategory | 'ALL'>('ALL');
   const [storeFilter, setStoreFilter] = useState<string>('ALL');
   const [themeFilter, setThemeFilter] = useState<string>('ALL');
   const [hideArchived, setHideArchived] = useState(false);
@@ -101,6 +104,7 @@ export default function App() {
     const q = search.trim().toLowerCase();
     const list = sets.filter((s) => {
       if (conditionFilter !== 'ALL' && s.condition !== conditionFilter) return false;
+      if (categoryFilter !== 'ALL' && (s.category || 'Purchase') !== categoryFilter) return false;
       if (
         hideArchived &&
         conditionFilter === 'ALL' &&
@@ -115,6 +119,7 @@ export default function App() {
         s.set_number.toLowerCase().includes(q) ||
         s.name.toLowerCase().includes(q) ||
         s.theme.toLowerCase().includes(q) ||
+        (s.category || 'Purchase').toLowerCase().includes(q) ||
         s.store.toLowerCase().includes(q) ||
         s.location.toLowerCase().includes(q) ||
         s.notes.toLowerCase().includes(q)
@@ -135,8 +140,10 @@ export default function App() {
             (a.market_price ?? a.purchase_price) * a.quantity
           );
         case 'roi_desc': {
-          const roiA = calcRoi(a)?.pct ?? -9999;
-          const roiB = calcRoi(b)?.pct ?? -9999;
+          const rA = calcRoi(a);
+          const rB = calcRoi(b);
+          const roiA = rA ? (rA.pct ?? (rA.isFree ? 9999 : -9999)) : -9999;
+          const roiB = rB ? (rB.pct ?? (rB.isFree ? 9999 : -9999)) : -9999;
           return roiB - roiA;
         }
         case 'pieces_desc':
@@ -147,7 +154,7 @@ export default function App() {
           return 0;
       }
     });
-  }, [sets, search, conditionFilter, hideArchived, storeFilter, themeFilter, sortBy]);
+  }, [sets, search, conditionFilter, categoryFilter, hideArchived, storeFilter, themeFilter, sortBy]);
 
   async function handleSaveSet(input: LegoSetInput) {
     await saveSet(input);
@@ -181,6 +188,7 @@ export default function App() {
 
   const activeFilterCount =
     (conditionFilter !== 'ALL' ? 1 : 0) +
+    (categoryFilter !== 'ALL' ? 1 : 0) +
     (storeFilter !== 'ALL' ? 1 : 0) +
     (themeFilter !== 'ALL' ? 1 : 0);
 
@@ -377,7 +385,25 @@ export default function App() {
 
               {/* Expandable Filter Controls */}
               {showFilters && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value as LegoCategory | 'ALL')}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                    >
+                      <option value="ALL">All Categories</option>
+                      {CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div>
                     <label className="block text-[11px] font-medium text-slate-500 mb-1">
                       Condition
@@ -467,6 +493,7 @@ export default function App() {
                     onClick={() => {
                       setSearch('');
                       setConditionFilter('ALL');
+                      setCategoryFilter('ALL');
                       setStoreFilter('ALL');
                       setThemeFilter('ALL');
                     }}

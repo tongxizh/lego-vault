@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { ExternalLink, Loader2, Sparkles, Trash2, X } from 'lucide-react';
 import {
+  CATEGORIES,
   CONDITIONS,
   THEME_PRESETS,
   US_STORE_PRESETS,
+  isFreeCategory,
+  type LegoCategory,
   type LegoCondition,
   type LegoSet,
   type LegoSetInput,
@@ -31,6 +34,7 @@ export function SetFormModal({
   const [setNumber, setSetNumber] = useState(initialSet?.set_number ?? '');
   const [name, setName] = useState(initialSet?.name ?? '');
   const [theme, setTheme] = useState(initialSet?.theme ?? 'Icons');
+  const [category, setCategory] = useState<LegoCategory>(initialSet?.category ?? 'Purchase');
   const [releaseYear, setReleaseYear] = useState(
     initialSet?.release_year != null ? String(initialSet.release_year) : ''
   );
@@ -128,6 +132,7 @@ export function SetFormModal({
       set_number: setNumber.trim(),
       name: name.trim(),
       theme: theme.trim() || 'Other',
+      category,
       release_year: releaseYear.trim() ? Number(releaseYear) : null,
       pieces: pieces.trim() ? Number(pieces) : null,
       image_url: imageUrl.trim(),
@@ -298,12 +303,38 @@ export function SetFormModal({
           {/* Purchase Ledger */}
           <div className="border-t border-slate-100 pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-              Purchase Details (USD)
+              Purchase & Acquisition Details (USD)
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Purchase Date *
+                  Category *
+                </label>
+                <select
+                  value={category}
+                  onChange={(e) => {
+                    const next = e.target.value as LegoCategory;
+                    setCategory(next);
+                    if (isFreeCategory(next) && (!purchasePrice.trim() || !initialSet)) {
+                      setPurchasePrice('0');
+                    }
+                    if (next === 'Gift' && !initialSet) {
+                      setStore('Gift');
+                    }
+                  }}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                >
+                  {CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Date Acquired *
                 </label>
                 <input
                   type="date"
@@ -316,7 +347,7 @@ export function SetFormModal({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Price Paid ($) *
+                  Price Paid ($){isFreeCategory(category) ? ' · Free = 0' : ' *'}
                 </label>
                 <input
                   type="number"
