@@ -5,6 +5,7 @@ import {
   MapPin,
   Pencil,
   Store,
+  Trash2,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
@@ -21,13 +22,16 @@ import { getMarketPriceLinks } from '../lib/marketLinks';
 interface SetCardProps {
   set: LegoSet;
   onEdit: (set: LegoSet) => void;
+  onDelete: (id: string) => Promise<void>;
   onQuickPriceUpdate: (set: LegoSet, newMarketPrice: number) => Promise<void>;
 }
 
-export function SetCard({ set, onEdit, onQuickPriceUpdate }: SetCardProps) {
+export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardProps) {
   const [imgError, setImgError] = useState(false);
   const [showPriceMenu, setShowPriceMenu] = useState(false);
   const [editingPrice, setEditingPrice] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [priceDraft, setPriceDraft] = useState(
     set.market_price != null ? String(set.market_price) : ''
   );
@@ -96,16 +100,55 @@ export function SetCard({ set, onEdit, onQuickPriceUpdate }: SetCardProps) {
       {/* Main Details */}
       <div className="p-4 flex-1 flex flex-col gap-3">
         <div>
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start justify-between gap-1.5">
             <h3 className="font-semibold text-slate-900 leading-snug line-clamp-2">{set.name}</h3>
-            <button
-              type="button"
-              onClick={() => onEdit(set)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0"
-              title="Edit set"
-            >
-              <Pencil className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-0.5 shrink-0">
+              {confirmDelete ? (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={async () => {
+                      setDeleting(true);
+                      try {
+                        await onDelete(set.id);
+                      } finally {
+                        setDeleting(false);
+                      }
+                    }}
+                    className="px-2 py-1 rounded-md bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700"
+                  >
+                    {deleting ? '...' : 'Delete'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-1.5 py-1 text-[11px] text-slate-500 hover:text-slate-800"
+                  >
+                    No
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onEdit(set)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    title="Edit set"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    title="Delete set"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </div>
           </div>
           <p className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="font-medium text-slate-700">{set.theme}</span>
@@ -129,8 +172,27 @@ export function SetCard({ set, onEdit, onQuickPriceUpdate }: SetCardProps) {
             )}
           </div>
           <div className="text-right">
-            <span className="text-slate-400 block text-[11px]">Est. Market</span>
-            {editingPrice ? (
+            <span className="text-slate-400 block text-[11px]">
+              {set.condition === 'Sold' ? 'Sold For' : 'Est. Market'}
+            </span>
+            {set.condition === 'Sold' ? (
+              <div className="inline-flex flex-col items-end">
+                <span className="font-bold text-indigo-700 text-sm">
+                  {set.sold_price != null ? formatUSD(set.sold_price) : '—'}
+                </span>
+                {roi && (
+                  <span
+                    className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${
+                      roi.diff >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                    }`}
+                  >
+                    {roi.diff >= 0 ? '+' : ''}
+                    {formatUSD(roi.diff)} ({roi.diff >= 0 ? '+' : ''}
+                    {roi.pct.toFixed(1)}%)
+                  </span>
+                )}
+              </div>
+            ) : editingPrice ? (
               <form onSubmit={handleSaveQuickPrice} className="flex items-center justify-end gap-1 mt-0.5">
                 <input
                   type="number"

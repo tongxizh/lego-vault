@@ -77,3 +77,16 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 4. **Install on Phone (PWA)**:
    - **iPhone (Safari)**: Open your Vercel URL → tap Share icon → **Add to Home Screen**.
    - **Android (Chrome)**: Open your Vercel URL → tap menu (`⋮`) → **Add to Home screen / Install app**.
+
+---
+
+## 6. Hardening & Preventing 7-Day Free-Tier Pause
+
+1. **Disable Public Sign-ups (Recommended)**:
+   - In Supabase Dashboard → **Authentication → Sign In / Providers** → turn OFF **Allow new users to sign up**.
+   - Public sign-up is also hidden in the UI by default (`VITE_ALLOW_SIGNUP` must be explicitly `'true'` to show it).
+2. **Prevent 7-Day Supabase Inactivity Pause (Free)**:
+   - `.github/workflows/supabase-keepalive.yml` pings your Supabase REST endpoint every 4 days via GitHub Actions.
+   - Add two Repository Secrets in GitHub (**Settings → Secrets and variables → Actions**):
+     - `SUPABASE_URL`
+     - `SUPABASE_ANON_KEY`

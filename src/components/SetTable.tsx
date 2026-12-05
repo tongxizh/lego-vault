@@ -1,4 +1,5 @@
-import { ExternalLink, Pencil } from 'lucide-react';
+import { useState } from 'react';
+import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
 import type { LegoSet } from '../types';
 import { calcRoi, formatInt, formatUSD, getConditionBadgeClass } from '../lib/format';
 import { getMarketPriceLinks } from '../lib/marketLinks';
@@ -6,9 +7,11 @@ import { getMarketPriceLinks } from '../lib/marketLinks';
 interface SetTableProps {
   sets: LegoSet[];
   onEdit: (set: LegoSet) => void;
+  onDelete: (id: string) => Promise<void>;
 }
 
-export function SetTable({ sets, onEdit }: SetTableProps) {
+export function SetTable({ sets, onEdit, onDelete }: SetTableProps) {
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
       <div className="overflow-x-auto">
@@ -21,7 +24,7 @@ export function SetTable({ sets, onEdit }: SetTableProps) {
               <th className="py-3 px-3">Store / Date</th>
               <th className="py-3 px-3 text-right">Pieces</th>
               <th className="py-3 px-3 text-right">Paid (USD)</th>
-              <th className="py-3 px-3 text-right">Market (USD)</th>
+              <th className="py-3 px-3 text-right">Market / Sold</th>
               <th className="py-3 px-3 text-right">ROI</th>
               <th className="py-3 px-4 text-right">Actions</th>
             </tr>
@@ -86,9 +89,15 @@ export function SetTable({ sets, onEdit }: SetTableProps) {
                     {formatUSD(set.purchase_price * set.quantity)}
                   </td>
                   <td className="py-3 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">
-                    {set.market_price != null
-                      ? formatUSD(set.market_price * set.quantity)
-                      : '—'}
+                    {set.condition === 'Sold' ? (
+                      <span className="text-indigo-700">
+                        {set.sold_price != null ? formatUSD(set.sold_price * set.quantity) : '—'}
+                      </span>
+                    ) : set.market_price != null ? (
+                      formatUSD(set.market_price * set.quantity)
+                    ) : (
+                      '—'
+                    )}
                   </td>
                   <td className="py-3 px-3 text-right whitespace-nowrap font-semibold">
                     {roi ? (
@@ -128,6 +137,27 @@ export function SetTable({ sets, onEdit }: SetTableProps) {
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
+                      {confirmId === set.id ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onDelete(set.id);
+                            setConfirmId(null);
+                          }}
+                          className="px-2 py-1 rounded-md bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700"
+                        >
+                          Confirm
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmId(set.id)}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          title="Delete set"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

@@ -49,6 +49,10 @@ export function SetFormModal({
   const [marketPrice, setMarketPrice] = useState(
     initialSet?.market_price != null ? String(initialSet.market_price) : ''
   );
+  const [soldPrice, setSoldPrice] = useState(
+    initialSet?.sold_price != null ? String(initialSet.sold_price) : ''
+  );
+  const [soldDate, setSoldDate] = useState(initialSet?.sold_date ?? today);
   const [store, setStore] = useState(initialSet?.store ?? 'LEGO.com');
   const [customStore, setCustomStore] = useState(
     initialSet && !US_STORE_PRESETS.includes(initialSet.store as (typeof US_STORE_PRESETS)[number])
@@ -114,6 +118,8 @@ export function SetFormModal({
 
     const parsedMarket = marketPrice.trim() !== '' ? Number(marketPrice) : null;
     const marketChanged = parsedMarket !== initialSet?.market_price;
+    const parsedSold = condition === 'Sold' && soldPrice.trim() !== '' ? Number(soldPrice) : null;
+    const finalSoldDate = condition === 'Sold' ? soldDate || today : null;
 
     const finalStore = isCustomStore && customStore.trim() ? customStore.trim() : store;
 
@@ -135,6 +141,8 @@ export function SetFormModal({
             ? today
             : initialSet?.market_price_updated_at ?? today
           : null,
+      sold_price: parsedSold,
+      sold_date: finalSoldDate,
       store: finalStore,
       quantity: Math.max(1, Number(quantity) || 1),
       condition,
@@ -397,6 +405,36 @@ export function SetFormModal({
                 />
               </div>
             </div>
+
+            {condition === 'Sold' && (
+              <div className="mt-3 bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-indigo-900 mb-1">
+                    Sold Price ($ / unit)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={soldPrice}
+                    onChange={(e) => setSoldPrice(e.target.value)}
+                    placeholder="Actual sale proceeds"
+                    className="w-full px-3 py-2 bg-white border border-indigo-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-indigo-900 mb-1">
+                    Sold Date
+                  </label>
+                  <input
+                    type="date"
+                    value={soldDate}
+                    onChange={(e) => setSoldDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-indigo-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Market Price Valuation */}

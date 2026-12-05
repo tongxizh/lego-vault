@@ -16,9 +16,10 @@ export function formatInt(n: number | null | undefined): string {
 }
 
 export function calcRoi(set: LegoSet): { diff: number; pct: number } | null {
-  if (set.market_price == null || set.purchase_price <= 0) return null;
+  const referencePrice = set.condition === 'Sold' ? set.sold_price : set.market_price;
+  if (referencePrice == null || set.purchase_price <= 0) return null;
   const paid = set.purchase_price * set.quantity;
-  const value = set.market_price * set.quantity;
+  const value = referencePrice * set.quantity;
   const diff = value - paid;
   const pct = (diff / paid) * 100;
   return { diff, pct };
@@ -41,6 +42,10 @@ export function getConditionBadgeClass(condition: LegoCondition): string {
       return 'bg-slate-200 text-slate-700 border-slate-300';
     case 'Wishlist':
       return 'bg-purple-100 text-purple-800 border-purple-200';
+    case 'Sold':
+      return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+    case 'Gifted / Lost':
+      return 'bg-stone-200 text-stone-700 border-stone-300';
     default:
       return 'bg-slate-100 text-slate-700 border-slate-200';
   }

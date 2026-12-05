@@ -3,7 +3,9 @@ export type LegoCondition =
   | 'Built'
   | 'In Progress'
   | 'Disassembled'
-  | 'Wishlist';
+  | 'Wishlist'
+  | 'Sold'
+  | 'Gifted / Lost';
 
 export interface LegoSet {
   id: string;
@@ -18,6 +20,8 @@ export interface LegoSet {
   retail_price: number | null; // MSRP USD per unit
   market_price: number | null; // Current estimated market price USD per unit
   market_price_updated_at: string | null; // ISO date string
+  sold_price: number | null; // Actual sold price USD per unit (when condition === 'Sold')
+  sold_date: string | null; // YYYY-MM-DD
   store: string;
   quantity: number;
   condition: LegoCondition;
@@ -89,4 +93,10 @@ export const CONDITIONS: LegoCondition[] = [
   'In Progress',
   'Disassembled',
   'Wishlist',
+  'Sold',
+  'Gifted / Lost',
 ];
+
+export function isActiveOwnedCondition(condition: LegoCondition): boolean {
+  return condition !== 'Wishlist' && condition !== 'Sold' && condition !== 'Gifted / Lost';
+}

@@ -22,12 +22,14 @@ create table if not exists public.lego_sets (
   retail_price numeric(10, 2),
   market_price numeric(10, 2),
   market_price_updated_at date,
+  sold_price numeric(10, 2),
+  sold_date date,
   store text not null default 'LEGO.com',
   quantity integer not null default 1 check (quantity >= 1),
 
   -- Collection status & storage
   condition text not null default 'Sealed (MISB)'
-    check (condition in ('Sealed (MISB)', 'Built', 'In Progress', 'Disassembled', 'Wishlist')),
+    check (condition in ('Sealed (MISB)', 'Built', 'In Progress', 'Disassembled', 'Wishlist', 'Sold', 'Gifted / Lost')),
   location text default '',
   notes text default '',
 
@@ -92,7 +94,18 @@ select
   coalesce(sum(coalesce(market_price, purchase_price) * quantity), 0)::numeric(12, 2) as est_market_value_usd,
   coalesce(sum((coalesce(market_price, purchase_price) - purchase_price) * quantity), 0)::numeric(12, 2) as unrealized_pnl_usd
 from public.lego_sets
-where condition <> 'Wishlist';
+where condition not in ('Wishlist', 'Sold', 'Gifted / Lost');
+
+create or replace view public.v_lego_realized_pnl
+with (security_invoker = true) as
+select
+  count(*) as sold_sets,
+  coalesce(sum(quantity), 0) as sold_boxes,
+  coalesce(sum(purchase_price * quantity), 0)::numeric(12, 2) as original_cost_usd,
+  coalesce(sum(coalesce(sold_price, purchase_price) * quantity), 0)::numeric(12, 2) as total_proceeds_usd,
+  coalesce(sum((coalesce(sold_price, purchase_price) - purchase_price) * quantity), 0)::numeric(12, 2) as realized_pnl_usd
+from public.lego_sets
+where condition = 'Sold';
 
 create or replace view public.v_lego_spend_by_store
 with (security_invoker = true) as

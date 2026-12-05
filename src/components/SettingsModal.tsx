@@ -45,6 +45,7 @@ export function SettingsModal({
   const [password, setPassword] = useState('');
   const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const allowPublicSignup = import.meta.env.VITE_ALLOW_SIGNUP === 'true';
 
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -182,17 +183,22 @@ export function SettingsModal({
                       onClick={() => handleSupabaseAuth('signin')}
                       className="flex-1 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
                     >
-                      Sign In
+                      {authLoading ? 'Signing in...' : 'Sign In'}
                     </button>
-                    <button
-                      type="button"
-                      disabled={authLoading}
-                      onClick={() => handleSupabaseAuth('signup')}
-                      className="flex-1 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-100"
-                    >
-                      Create Account
-                    </button>
+                    {allowPublicSignup && (
+                      <button
+                        type="button"
+                        disabled={authLoading}
+                        onClick={() => handleSupabaseAuth('signup')}
+                        className="flex-1 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-100"
+                      >
+                        Create Account
+                      </button>
+                    )}
                   </div>
+                  <p className="text-[11px] text-slate-400">
+                    Private personal vault — public sign-up is disabled.
+                  </p>
                   {authStatus && <p className="text-xs text-slate-600">{authStatus}</p>}
                 </div>
               )

@@ -53,6 +53,7 @@ export default function App() {
   const [conditionFilter, setConditionFilter] = useState<LegoCondition | 'ALL'>('ALL');
   const [storeFilter, setStoreFilter] = useState<string>('ALL');
   const [themeFilter, setThemeFilter] = useState<string>('ALL');
+  const [hideArchived, setHideArchived] = useState(false);
   const [sortBy, setSortBy] = useState<SortField>('purchase_date_desc');
   const [showFilters, setShowFilters] = useState(false);
 
@@ -100,6 +101,13 @@ export default function App() {
     const q = search.trim().toLowerCase();
     const list = sets.filter((s) => {
       if (conditionFilter !== 'ALL' && s.condition !== conditionFilter) return false;
+      if (
+        hideArchived &&
+        conditionFilter === 'ALL' &&
+        (s.condition === 'Sold' || s.condition === 'Gifted / Lost')
+      ) {
+        return false;
+      }
       if (storeFilter !== 'ALL' && s.store !== storeFilter) return false;
       if (themeFilter !== 'ALL' && s.theme !== themeFilter) return false;
       if (!q) return true;
@@ -139,7 +147,7 @@ export default function App() {
           return 0;
       }
     });
-  }, [sets, search, conditionFilter, storeFilter, themeFilter, sortBy]);
+  }, [sets, search, conditionFilter, hideArchived, storeFilter, themeFilter, sortBy]);
 
   async function handleSaveSet(input: LegoSetInput) {
     await saveSet(input);
@@ -315,6 +323,19 @@ export default function App() {
                   <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => setHideArchived((v) => !v)}
+                  className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                    hideArchived
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                  title="Hide Sold and Gifted / Lost sets from inventory list"
+                >
+                  {hideArchived ? 'Hiding Sold/Lost' : 'Hide Sold/Lost'}
+                </button>
+
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortField)}
@@ -456,7 +477,7 @@ export default function App() {
                 )}
               </div>
             ) : viewMode === 'table' ? (
-              <SetTable sets={filteredSets} onEdit={openEditModal} />
+              <SetTable sets={filteredSets} onEdit={openEditModal} onDelete={handleDeleteSet} />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {filteredSets.map((set) => (
@@ -464,6 +485,7 @@ export default function App() {
                     key={set.id}
                     set={set}
                     onEdit={openEditModal}
+                    onDelete={handleDeleteSet}
                     onQuickPriceUpdate={handleQuickPriceUpdate}
                   />
                 ))}

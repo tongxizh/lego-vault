@@ -1,5 +1,5 @@
 import { Box, DollarSign, Layers, TrendingDown, TrendingUp } from 'lucide-react';
-import type { LegoSet } from '../types';
+import { isActiveOwnedCondition, type LegoSet } from '../types';
 import { calcCentsPerPiece, calcRoi, formatInt, formatUSD } from '../lib/format';
 
 interface DashboardStatsProps {
@@ -8,8 +8,16 @@ interface DashboardStatsProps {
 }
 
 export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
-  const owned = sets.filter((s) => s.condition !== 'Wishlist');
-  const wishlistCount = sets.length - owned.length;
+  const owned = sets.filter((s) => isActiveOwnedCondition(s.condition));
+  const wishlistCount = sets.filter((s) => s.condition === 'Wishlist').length;
+  const soldSets = sets.filter((s) => s.condition === 'Sold');
+  const soldBoxes = soldSets.reduce((acc, s) => acc + s.quantity, 0);
+  const soldCost = soldSets.reduce((acc, s) => acc + s.purchase_price * s.quantity, 0);
+  const soldProceeds = soldSets.reduce(
+    (acc, s) => acc + (s.sold_price ?? s.purchase_price) * s.quantity,
+    0
+  );
+  const realizedPnl = soldProceeds - soldCost;
 
   const totalBoxes = owned.reduce((acc, s) => acc + s.quantity, 0);
   const totalPieces = owned.reduce((acc, s) => acc + (s.pieces ?? 0) * s.quantity, 0);
@@ -93,7 +101,11 @@ export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            {wishlistCount > 0 ? `+ ${wishlistCount} on wishlist` : 'No wishlist items'}
+            {soldBoxes > 0
+              ? `${soldBoxes} sold (${realizedPnl >= 0 ? '+' : ''}${formatUSD(realizedPnl)})`
+              : wishlistCount > 0
+              ? `+ ${wishlistCount} on wishlist`
+              : 'Active inventory'}
           </p>
         </div>
 
@@ -149,6 +161,34 @@ export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
           </p>
         </div>
       </div>
+
+      {/* Realized P&L Summary Banner for Sold Sets (Analytics view) */}
+      {!compact && soldSets.length > 0 && (
+        <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-indigo-950">
+              Sold Archive & Realized P&L ({soldBoxes} {soldBoxes === 1 ? 'box' : 'boxes'})
+            </h3>
+            <p className="text-xs text-indigo-700 mt-0.5">
+              Original Cost: {formatUSD(soldCost)} · Total Proceeds: {formatUSD(soldProceeds)}
+            </p>
+          </div>
+          <div
+            className={`text-lg font-bold ${
+              realizedPnl >= 0 ? 'text-emerald-700' : 'text-rose-700'
+            }`}
+          >
+            {realizedPnl >= 0 ? '+' : ''}
+            {formatUSD(realizedPnl)}
+            {soldCost > 0 && (
+              <span className="text-xs font-semibold ml-1.5">
+                ({realizedPnl >= 0 ? '+' : ''}
+                {((realizedPnl / soldCost) * 100).toFixed(1)}%)
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Full Analytics Breakdown */}
       {!compact && (

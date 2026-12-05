@@ -18,6 +18,8 @@ export const DEMO_SETS: LegoSet[] = [
     retail_price: 499.99,
     market_price: 515.0,
     market_price_updated_at: '2026-12-01',
+    sold_price: null,
+    sold_date: null,
     store: 'LEGO.com',
     quantity: 1,
     condition: 'Built',
@@ -39,6 +41,8 @@ export const DEMO_SETS: LegoSet[] = [
     retail_price: 849.99,
     market_price: 860.0,
     market_price_updated_at: '2026-12-01',
+    sold_price: null,
+    sold_date: null,
     store: 'Costco',
     quantity: 1,
     condition: 'Sealed (MISB)',
@@ -60,6 +64,8 @@ export const DEMO_SETS: LegoSet[] = [
     retail_price: 49.99,
     market_price: 48.0,
     market_price_updated_at: '2026-11-15',
+    sold_price: null,
+    sold_date: null,
     store: 'Target',
     quantity: 1,
     condition: 'Built',
@@ -81,6 +87,8 @@ export const DEMO_SETS: LegoSet[] = [
     retail_price: 449.99,
     market_price: 465.0,
     market_price_updated_at: '2026-12-01',
+    sold_price: null,
+    sold_date: null,
     store: 'Amazon',
     quantity: 1,
     condition: 'In Progress',
@@ -154,11 +162,17 @@ export async function saveSet(input: LegoSetInput): Promise<LegoSet> {
   const userId = await getActiveSupabaseUserId();
 
   if (userId && supabase) {
-    const payload = {
-      ...input,
+    const { sold_price, sold_date, ...baseFields } = input;
+    const payload: Record<string, unknown> = {
+      ...baseFields,
       user_id: userId,
       updated_at: now,
     };
+    // Only send sold columns when populated or Sold, keeping backward-compat before SQL migration
+    if (input.condition === 'Sold' || sold_price != null || sold_date != null) {
+      payload.sold_price = sold_price;
+      payload.sold_date = sold_date;
+    }
 
     if (input.id) {
       const { data, error } = await supabase
@@ -254,6 +268,8 @@ export async function importSetsFromJson(rawJson: string): Promise<LegoSet[]> {
     retail_price: item.retail_price != null && item.retail_price !== '' ? Number(item.retail_price) : null,
     market_price: item.market_price != null && item.market_price !== '' ? Number(item.market_price) : null,
     market_price_updated_at: item.market_price_updated_at ? String(item.market_price_updated_at) : null,
+    sold_price: item.sold_price != null && item.sold_price !== '' ? Number(item.sold_price) : null,
+    sold_date: item.sold_date ? String(item.sold_date) : null,
     store: String(item.store ?? 'Other'),
     quantity: Math.max(1, Number(item.quantity ?? 1)),
     condition: item.condition || 'Sealed (MISB)',
@@ -296,6 +312,9 @@ export function exportSetsToCsv(sets: LegoSet[]): void {
     'retail_price_usd',
     'market_price_usd',
     'market_price_updated_at',
+    'sold_price_usd',
+    'sold_date',
+    'realized_pnl_usd',
     'store',
     'quantity',
     'total_paid_usd',
@@ -317,6 +336,11 @@ export function exportSetsToCsv(sets: LegoSet[]): void {
     s.retail_price,
     s.market_price,
     s.market_price_updated_at,
+    s.sold_price,
+    s.sold_date,
+    s.condition === 'Sold' && s.sold_price != null
+      ? ((s.sold_price - s.purchase_price) * s.quantity).toFixed(2)
+      : '',
     s.store,
     s.quantity,
     (s.purchase_price * s.quantity).toFixed(2),
