@@ -1,20 +1,16 @@
 name: Supabase Keep-Alive
 
-# Prevents Supabase Free Tier from pausing after 7 days of inactivity
-# Requires two GitHub Repository Secrets:
-#   - SUPABASE_URL       (e.g., https://your-project.supabase.co)
-#   - SUPABASE_ANON_KEY  (your Supabase publishable/anon key)
 on:
   schedule:
-    # Runs every 4 days at 12:00 UTC
-    - cron: '0 12 */4 * *'
+    # Runs every 2 days at 12:00 UTC
+    - cron: '0 12 */2 * *'
   workflow_dispatch:
 
 jobs:
   ping-supabase:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase REST API
+      - name: Ping Supabase via Heartbeat RPC
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -27,12 +23,19 @@ jobs:
           BASE_URL="${SUPABASE_URL%/}"
           BASE_URL="${BASE_URL%/rest/v1}"
 
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+          HTTP_CODE=$(curl -s -o /tmp/resp.txt -w "%{http_code}" \
+            -X POST \
             -H "apikey: $SUPABASE_ANON_KEY" \
-            "$BASE_URL/rest/v1/lego_sets?select=id&limit=1")
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "$BASE_URL/rest/v1/rpc/ping_keep_alive")
 
-          echo "Supabase keep-alive response HTTP status: $HTTP_CODE"
-          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 400 ]; then
+          echo "Supabase heartbeat HTTP status: $HTTP_CODE"
+          cat /tmp/resp.txt
+          echo ""
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
             echo "Unexpected HTTP status from Supabase: $HTTP_CODE"
             exit 1
           fi
