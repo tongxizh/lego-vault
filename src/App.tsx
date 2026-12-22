@@ -10,10 +10,12 @@ import {
   List,
   Loader2,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Upload,
   X,
 } from 'lucide-react';
@@ -40,6 +42,7 @@ import {
 } from './lib/storage';
 import { supabase } from './lib/supabase';
 import { lookupSetOnRebrickable } from './lib/rebrickable';
+import { fetchLiveMarketPrice } from './lib/marketPrice';
 import { calcRoi } from './lib/format';
 import {
   getSavedLang,
@@ -59,7 +62,7 @@ import { BatchImportModal } from './components/BatchImportModal';
 
 type ActiveTab = 'collection' | 'analytics';
 type ViewMode = 'grid' | 'gallery' | 'table';
-type QuickPill = 'ALL' | 'FREE_GWP' | LegoCondition;
+type QuickPill = 'ALL' | 'WATCHED' | 'FREE_GWP' | LegoCondition;
 
 const VIEW_MODE_KEY = 'brickvault_view_mode';
 
@@ -111,6 +114,13 @@ export default function App() {
   const [backfillMsg, setBackfillMsg] = useState<string | null>(null);
   const [dismissedMissingBanner, setDismissedMissingBanner] = useState(false);
 
+  // Batch refresh for starred (Watched) sets
+  const [refreshingWatched, setRefreshingWatched] = useState(false);
+  const [refreshProgress, setRefreshProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
+  const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
+
   function toggleLang() {
     const next: Lang = lang === 'en' ? 'zh' : 'en';
     setLang(next);
@@ -159,10 +169,11 @@ export default function App() {
 
   // Live counts for 1-tap Quick Filter Pills
   const quickCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: sets.length, FREE_GWP: 0 };
+    const counts: Record<string, number> = { ALL: sets.length, WATCHED: 0, FREE_GWP: 0 };
     for (const c of CONDITIONS) counts[c] = 0;
     for (const s of sets) {
       counts[s.condition] = (counts[s.condition] ?? 0) + 1;
+      if (s.is_watched) counts.WATCHED++;
       if (isFreeCategory(s.category) || s.purchase_price === 0) {
         counts.FREE_GWP++;
       }
@@ -172,10 +183,7 @@ export default function App() {
 
   function selectQuickPill(pill: QuickPill) {
     setQuickPill(pill);
-    if (pill === 'ALL') {
-      setConditionFilter('ALL');
-      setCategoryFilter('ALL');
-    } else if (pill === 'FREE_GWP') {
+    if (pill === 'ALL' || pill === 'WATCHED' || pill === 'FREE_GWP') {
       setConditionFilter('ALL');
       setCategoryFilter('ALL');
     } else {
@@ -187,6 +195,7 @@ export default function App() {
   const filteredSets = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = sets.filter((s) => {
+      if (quickPill === 'WATCHED' && !s.is_watched) return false;
       if (quickPill === 'FREE_GWP' && !isFreeCategory(s.category) && s.purchase_price > 0) {
         return false;
       }
@@ -284,8 +293,89 @@ export default function App() {
       market_price_new: prefersNew ? newMarketPrice : set.market_price_new,
       market_price_used: !prefersNew ? newMarketPrice : set.market_price_used,
       market_price_updated_at: today,
+      price_source: 'Manual',
     });
     await refreshData();
+  }
+
+  async function handleToggleWatch(set: LegoSet) {
+    await saveSet({
+      ...set,
+      is_watched: !set.is_watched,
+    });
+    await refreshData();
+  }
+
+  async function handleRefreshWatchedPrices() {
+    const watchedSets = sets.filter((s) => s.is_watched);
+    if (watchedSets.length === 0 || refreshingWatched) return;
+
+    setRefreshingWatched(true);
+    setRefreshMsg(null);
+
+    // Deduplicate API lookups by set_number
+    const uniqueNums = Array.from(new Set(watchedSets.map((s) => s.set_number.trim())));
+    setRefreshProgress({ done: 0, total: uniqueNums.length });
+
+    const today = new Date().toISOString().slice(0, 10);
+    const cache = new Map<
+      string,
+      { newPrice: number | null; usedPrice: number | null; msrp: number | null; source: string }
+    >();
+    let firstError: string | null = null;
+
+    for (let i = 0; i < uniqueNums.length; i++) {
+      const num = uniqueNums[i];
+      try {
+        const res = await fetchLiveMarketPrice(num);
+        cache.set(num, {
+          newPrice: res.market_price_new,
+          usedPrice: res.market_price_used,
+          msrp: res.retail_price_usd,
+          source: res.price_source || 'BrickVault + BrickOwl',
+        });
+      } catch (err) {
+        if (!firstError && err instanceof Error) firstError = err.message;
+      }
+      setRefreshProgress({ done: i + 1, total: uniqueNums.length });
+      if (i < uniqueNums.length - 1) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+
+    let updatedRows = 0;
+    for (const s of watchedSets) {
+      const hit = cache.get(s.set_number.trim());
+      if (!hit) continue;
+      const nextNew = hit.newPrice ?? s.market_price_new;
+      const nextUsed = hit.usedPrice ?? s.market_price_used;
+      const prefersNew = s.condition === 'Sealed (MISB)' || s.condition === 'Wishlist';
+      const nextEffective = prefersNew ? nextNew ?? nextUsed : nextUsed ?? nextNew;
+      await saveSet({
+        ...s,
+        retail_price: s.retail_price ?? hit.msrp,
+        market_price_new: nextNew,
+        market_price_used: nextUsed,
+        market_price: nextEffective,
+        market_price_updated_at: today,
+        price_source: hit.source,
+      });
+      updatedRows++;
+    }
+
+    setRefreshingWatched(false);
+    setRefreshProgress(null);
+    await refreshData();
+
+    if (updatedRows === 0 && firstError) {
+      setRefreshMsg(firstError);
+    } else {
+      setRefreshMsg(
+        lang === 'zh'
+          ? `已刷新 ${updatedRows} / ${watchedSets.length} 套关注乐高的最新市价（BrickVault + BrickOwl）！`
+          : `Refreshed live market prices for ${updatedRows} of ${watchedSets.length} watched set(s)!`
+      );
+    }
   }
 
   async function handleBatchImport(rows: LegoSetInput[]) {
@@ -577,6 +667,19 @@ export default function App() {
           </div>
         )}
 
+        {refreshMsg && (
+          <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <span>{refreshMsg}</span>
+            <button
+              type="button"
+              onClick={() => setRefreshMsg(null)}
+              className="text-amber-800 hover:underline font-semibold shrink-0"
+            >
+              {t('dismiss', lang)}
+            </button>
+          </div>
+        )}
+
         {activeTab === 'analytics' ? (
           <DashboardStats sets={sets} compact={false} lang={lang} />
         ) : (
@@ -691,6 +794,44 @@ export default function App() {
                 >
                   {t('allQuick', lang)} ({quickCounts.ALL})
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => selectQuickPill('WATCHED')}
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                    quickPill === 'WATCHED'
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                  }`}
+                >
+                  <Star
+                    className={`w-3 h-3 ${
+                      quickPill === 'WATCHED' ? 'fill-white text-white' : 'fill-amber-400 text-amber-500'
+                    }`}
+                  />
+                  {t('watchedQuick', lang)} ({quickCounts.WATCHED})
+                </button>
+
+                {quickCounts.WATCHED > 0 && (
+                  <button
+                    type="button"
+                    disabled={refreshingWatched}
+                    onClick={handleRefreshWatchedPrices}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-60 shrink-0"
+                    title="Fetch latest New (BrickVault) & Used (BrickOwl) prices for all starred sets"
+                  >
+                    {refreshingWatched ? (
+                      <Loader2 className="w-3 h-3 animate-spin text-[#FFD500]" />
+                    ) : (
+                      <RefreshCw className="w-3 h-3 text-[#FFD500]" />
+                    )}
+                    <span>
+                      {refreshingWatched && refreshProgress
+                        ? `${t('refreshingPrices', lang)} ${refreshProgress.done}/${refreshProgress.total}...`
+                        : t('refreshWatched', lang)}
+                    </span>
+                  </button>
+                )}
 
                 {quickCounts.FREE_GWP > 0 && (
                   <button
@@ -874,9 +1015,15 @@ export default function App() {
                 lang={lang}
                 onEdit={openEditModal}
                 onDelete={handleDeleteSet}
+                onToggleWatch={handleToggleWatch}
               />
             ) : viewMode === 'gallery' ? (
-              <SetGallery sets={filteredSets} lang={lang} onEdit={openEditModal} />
+              <SetGallery
+                sets={filteredSets}
+                lang={lang}
+                onEdit={openEditModal}
+                onToggleWatch={handleToggleWatch}
+              />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {filteredSets.map((set) => (
@@ -886,6 +1033,7 @@ export default function App() {
                     lang={lang}
                     onEdit={openEditModal}
                     onDelete={handleDeleteSet}
+                    onToggleWatch={handleToggleWatch}
                     onQuickPriceUpdate={handleQuickPriceUpdate}
                   />
                 ))}
@@ -934,6 +1082,7 @@ export default function App() {
       {formOpen && (
         <SetFormModal
           initialSet={editingSet}
+          existingSets={sets}
           lang={lang}
           onClose={() => setFormOpen(false)}
           onSave={handleSaveSet}

@@ -1,5 +1,14 @@
-import { useState } from 'react';
-import { ExternalLink, Loader2, Sparkles, Trash2, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  Sparkles,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   CATEGORIES,
   CONDITIONS,
@@ -11,12 +20,15 @@ import {
   type LegoSet,
   type LegoSetInput,
 } from '../types';
-import { getMarketPriceLinks } from '../lib/marketLinks';
+import { getMarketPriceLinks, normalizeSetNumber } from '../lib/marketLinks';
 import { lookupSetOnRebrickable } from '../lib/rebrickable';
+import { fetchLiveMarketPrice } from '../lib/marketPrice';
+import { formatUSD } from '../lib/format';
 import { labelCategory, labelCondition, t, type Lang } from '../lib/i18n';
 
 interface SetFormModalProps {
   initialSet: LegoSet | null;
+  existingSets: LegoSet[];
   lang: Lang;
   onClose: () => void;
   onSave: (input: LegoSetInput) => Promise<void>;
@@ -26,6 +38,7 @@ interface SetFormModalProps {
 
 export function SetFormModal({
   initialSet,
+  existingSets,
   lang,
   onClose,
   onSave,
@@ -74,6 +87,13 @@ export function SetFormModal({
     initialSet?.sold_price != null ? String(initialSet.sold_price) : ''
   );
   const [soldDate, setSoldDate] = useState(initialSet?.sold_date ?? today);
+  const [isWatched, setIsWatched] = useState<boolean>(initialSet?.is_watched ?? false);
+  const [priceSource, setPriceSource] = useState<string>(initialSet?.price_source ?? '');
+  const [fetchingPrice, setFetchingPrice] = useState(false);
+  const [priceFetchMsg, setPriceFetchMsg] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const [store, setStore] = useState(initialSet?.store ?? 'LEGO.com');
   const [customStore, setCustomStore] = useState(
     initialSet && !US_STORE_PRESETS.includes(initialSet.store as (typeof US_STORE_PRESETS)[number])
@@ -97,6 +117,50 @@ export function SetFormModal({
     !US_STORE_PRESETS.includes(store as (typeof US_STORE_PRESETS)[number]);
 
   const marketLinks = setNumber.trim() ? getMarketPriceLinks(setNumber, name) : [];
+
+  // Duplicate prevention check when adding a new set
+  const matchingExisting = useMemo(() => {
+    if (initialSet || !setNumber.trim()) return [];
+    const targetBase = normalizeSetNumber(setNumber).base;
+    if (!targetBase) return [];
+    return existingSets.filter((s) => normalizeSetNumber(s.set_number).base === targetBase);
+  }, [initialSet, setNumber, existingSets]);
+
+  async function handleFetchLivePrice() {
+    if (!setNumber.trim()) {
+      setPriceFetchMsg({ type: 'error', text: 'Enter a LEGO set number first.' });
+      return;
+    }
+    setFetchingPrice(true);
+    setPriceFetchMsg(null);
+    try {
+      const data = await fetchLiveMarketPrice(setNumber);
+      if (data.market_price_new != null) setMarketPriceNew(String(data.market_price_new));
+      if (data.market_price_used != null) setMarketPriceUsed(String(data.market_price_used));
+      if (!retailPrice.trim() && data.retail_price_usd != null) {
+        setRetailPrice(String(data.retail_price_usd));
+      }
+      setPriceSource(data.price_source || 'BrickVault + BrickOwl');
+      const parts: string[] = [];
+      if (data.market_price_new != null) {
+        parts.push(`New ${formatUSD(data.market_price_new)} (${data.sources.new ?? 'Live'})`);
+      }
+      if (data.market_price_used != null) {
+        parts.push(`Used ${formatUSD(data.market_price_used)} (${data.sources.used ?? 'BrickOwl'})`);
+      }
+      setPriceFetchMsg({
+        type: 'success',
+        text: parts.join(' · ') || 'Updated live market prices.',
+      });
+    } catch (err) {
+      setPriceFetchMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to fetch live price.',
+      });
+    } finally {
+      setFetchingPrice(false);
+    }
+  }
 
   async function handleAutoFill() {
     if (!setNumber.trim()) {
@@ -182,6 +246,8 @@ export function SetFormModal({
             ? today
             : initialSet?.market_price_updated_at ?? today
           : null,
+      price_source: parsedMarket != null ? priceSource || 'Manual' : '',
+      is_watched: isWatched,
       sold_price: parsedSold,
       sold_date: finalSoldDate,
       store: finalStore,
@@ -275,6 +341,26 @@ export function SetFormModal({
                     Open Settings
                   </button>
                 )}
+              </div>
+            )}
+            {matchingExisting.length > 0 && (
+              <div className="bg-amber-100/90 border border-amber-300 rounded-xl p-2.5 text-xs text-amber-950 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>
+                    {t('duplicateTitle', lang)} ({matchingExisting.length})
+                  </span>
+                </div>
+                <ul className="space-y-0.5 pl-5 list-disc text-[11px] text-amber-900">
+                  {matchingExisting.map((ex) => (
+                    <li key={ex.id}>
+                      <strong>{ex.name}</strong> · {labelCondition(ex.condition, lang)} · ×
+                      {ex.quantity} · {ex.store} · {ex.purchase_date || t('dateUnknown', lang)} ·{' '}
+                      {formatUSD(ex.purchase_price)}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-amber-800">{t('duplicateHint', lang)}</p>
               </div>
             )}
           </div>
@@ -527,23 +613,71 @@ export function SetFormModal({
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                 {t('marketSection', lang)}
               </h3>
-              {marketLinks.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {marketLinks.slice(0, 3).map((link) => (
-                    <a
-                      key={link.shortLabel}
-                      href={link.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium"
-                    >
-                      {link.shortLabel}
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  ))}
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {setNumber.trim() && (
+                  <button
+                    type="button"
+                    disabled={fetchingPrice}
+                    onClick={handleFetchLivePrice}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold disabled:opacity-60"
+                  >
+                    {fetchingPrice ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3 h-3 text-[#FFD500]" />
+                    )}
+                    <span>
+                      {fetchingPrice ? t('fetchingPrice', lang) : t('fetchLivePrice', lang)}
+                    </span>
+                  </button>
+                )}
+                {marketLinks.slice(0, 3).map((link) => (
+                  <a
+                    key={link.shortLabel}
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium"
+                  >
+                    {link.shortLabel}
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                ))}
+              </div>
             </div>
+
+            {priceFetchMsg && (
+              <div
+                className={`text-xs px-2.5 py-1.5 rounded-lg ${
+                  priceFetchMsg.type === 'success'
+                    ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border border-rose-200 text-rose-800'
+                }`}
+              >
+                {priceFetchMsg.text}
+              </div>
+            )}
+
+            {/* Star Market Watch Toggle */}
+            <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-50/60 border border-amber-200/70 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={isWatched}
+                onChange={(e) => setIsWatched(e.target.checked)}
+                className="mt-0.5 rounded border-amber-300 text-amber-500"
+              />
+              <div className="text-xs">
+                <span className="font-semibold text-amber-950 inline-flex items-center gap-1">
+                  <Star
+                    className={`w-3.5 h-3.5 ${
+                      isWatched ? 'text-amber-500 fill-amber-400' : 'text-amber-600'
+                    }`}
+                  />
+                  {t('watchLabel', lang)}
+                </span>
+                <p className="text-[11px] text-amber-800/80 mt-0.5">{t('watchHint', lang)}</p>
+              </div>
+            </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>

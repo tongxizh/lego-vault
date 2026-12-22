@@ -5,6 +5,7 @@ const STORAGE_KEY = 'brickvault_lego_sets_v1';
 const DEMO_FLAG_KEY = 'brickvault_is_demo_v1';
 let supabaseHasCategoryColumn: boolean | null = null;
 let supabaseHasDualPriceColumns: boolean | null = null;
+let supabaseHasWatchColumns: boolean | null = null;
 
 export const DEMO_SETS: LegoSet[] = [
   {
@@ -23,6 +24,8 @@ export const DEMO_SETS: LegoSet[] = [
     market_price_new: 530.0,
     market_price_used: 440.0,
     market_price_updated_at: '2026-12-01',
+    price_source: 'Manual',
+    is_watched: true,
     sold_price: null,
     sold_date: null,
     store: 'LEGO.com',
@@ -49,6 +52,8 @@ export const DEMO_SETS: LegoSet[] = [
     market_price_new: 860.0,
     market_price_used: 690.0,
     market_price_updated_at: '2026-12-01',
+    price_source: 'Manual',
+    is_watched: true,
     sold_price: null,
     sold_date: null,
     store: 'Costco',
@@ -75,6 +80,8 @@ export const DEMO_SETS: LegoSet[] = [
     market_price_new: 52.0,
     market_price_used: 38.0,
     market_price_updated_at: '2026-11-15',
+    price_source: 'Manual',
+    is_watched: false,
     sold_price: null,
     sold_date: null,
     store: 'Target',
@@ -101,6 +108,8 @@ export const DEMO_SETS: LegoSet[] = [
     market_price_new: 465.0,
     market_price_used: 350.0,
     market_price_updated_at: '2026-12-01',
+    price_source: 'Manual',
+    is_watched: true,
     sold_price: null,
     sold_date: null,
     store: 'Amazon',
@@ -144,6 +153,8 @@ function readLocalSets(): LegoSet[] {
       category: s.category || 'Purchase',
       market_price_new: s.market_price_new ?? null,
       market_price_used: s.market_price_used ?? null,
+      price_source: s.price_source ?? '',
+      is_watched: Boolean(s.is_watched),
       sold_price: s.sold_price ?? null,
       sold_date: s.sold_date ?? null,
     }));
@@ -178,12 +189,15 @@ export async function loadSets(): Promise<{ sets: LegoSet[]; mode: 'supabase' | 
     if (rows.length > 0) {
       supabaseHasCategoryColumn = 'category' in rows[0];
       supabaseHasDualPriceColumns = 'market_price_new' in rows[0];
+      supabaseHasWatchColumns = 'is_watched' in rows[0];
     }
     const normalized: LegoSet[] = rows.map((s) => ({
       ...(s as LegoSet),
       category: s.category || 'Purchase',
       market_price_new: s.market_price_new ?? null,
       market_price_used: s.market_price_used ?? null,
+      price_source: s.price_source ?? '',
+      is_watched: Boolean(s.is_watched),
       sold_price: s.sold_price ?? null,
       sold_date: s.sold_date ?? null,
     }));
@@ -194,8 +208,16 @@ export async function loadSets(): Promise<{ sets: LegoSet[]; mode: 'supabase' | 
 }
 
 function buildSupabaseRow(input: LegoSetInput, userId: string, now: string): Record<string, unknown> {
-  const { sold_price, sold_date, category, market_price_new, market_price_used, ...baseFields } =
-    input;
+  const {
+    sold_price,
+    sold_date,
+    category,
+    market_price_new,
+    market_price_used,
+    is_watched,
+    price_source,
+    ...baseFields
+  } = input;
   const payload: Record<string, unknown> = {
     ...baseFields,
     user_id: userId,
@@ -215,6 +237,10 @@ function buildSupabaseRow(input: LegoSetInput, userId: string, now: string): Rec
   ) {
     payload.market_price_new = market_price_new;
     payload.market_price_used = market_price_used;
+  }
+  if (supabaseHasWatchColumns !== false || is_watched || price_source) {
+    payload.is_watched = Boolean(is_watched);
+    payload.price_source = price_source || '';
   }
   return payload;
 }
@@ -356,6 +382,8 @@ export async function importSetsFromJson(rawJson: string): Promise<LegoSet[]> {
         ? Number(item.market_price_used)
         : null,
     market_price_updated_at: item.market_price_updated_at ? String(item.market_price_updated_at) : null,
+    price_source: String(item.price_source ?? ''),
+    is_watched: Boolean(item.is_watched),
     sold_price: item.sold_price != null && item.sold_price !== '' ? Number(item.sold_price) : null,
     sold_date: item.sold_date ? String(item.sold_date) : null,
     store: String(item.store ?? 'Other'),
@@ -403,6 +431,8 @@ export function exportSetsToCsv(sets: LegoSet[]): void {
     'market_price_new_usd',
     'market_price_used_usd',
     'market_price_updated_at',
+    'price_source',
+    'is_watched',
     'sold_price_usd',
     'sold_date',
     'realized_pnl_usd',
@@ -432,6 +462,8 @@ export function exportSetsToCsv(sets: LegoSet[]): void {
       s.market_price_new,
       s.market_price_used,
       s.market_price_updated_at,
+      s.price_source || '',
+      s.is_watched ? 'true' : 'false',
       s.sold_price,
       s.sold_date,
       s.condition === 'Sold' && s.sold_price != null

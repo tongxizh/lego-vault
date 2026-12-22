@@ -37,14 +37,19 @@ export function DashboardStats({ sets, compact = false, lang }: DashboardStatsPr
   );
   const totalPieces = owned.reduce((acc, s) => acc + (s.pieces ?? 0) * s.quantity, 0);
   const totalSpent = owned.reduce((acc, s) => acc + s.purchase_price * s.quantity, 0);
-  const totalMarketValue = owned.reduce(
-    (acc, s) => acc + (getEffectiveMarketPrice(s).price ?? s.purchase_price) * s.quantity,
+
+  // Rigorous valuation: compute Est. Market Value & P&L strictly across priced sets only
+  // (never dilutes ROI by mixing unpriced sets at cost basis)
+  const pricedOwned = owned.filter((s) => getEffectiveMarketPrice(s).price != null);
+  const pricedCost = pricedOwned.reduce((acc, s) => acc + s.purchase_price * s.quantity, 0);
+  const pricedMarketValue = pricedOwned.reduce(
+    (acc, s) => acc + (getEffectiveMarketPrice(s).price ?? 0) * s.quantity,
     0
   );
-  const pnl = totalMarketValue - totalSpent;
-  const pnlPct = totalSpent > 0 ? (pnl / totalSpent) * 100 : 0;
+  const pnl = pricedMarketValue - pricedCost;
+  const pnlPct = pricedCost > 0 ? (pnl / pricedCost) * 100 : 0;
   const avgCentsPerPiece = totalPieces > 0 ? (totalSpent / totalPieces) * 100 : null;
-  const trackedMarketCount = owned.filter((s) => getEffectiveMarketPrice(s).price != null).length;
+  const trackedMarketCount = pricedOwned.length;
 
   const byStore = Object.entries(
     owned.reduce<Record<string, { spent: number; boxes: number }>>((acc, s) => {
@@ -157,22 +162,27 @@ export function DashboardStats({ sets, compact = false, lang }: DashboardStatsPr
             )}
           </div>
           <div className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            {formatUSD(totalMarketValue)}
+            {trackedMarketCount > 0 ? formatUSD(pricedMarketValue) : '—'}
           </div>
-          <div className="mt-1 space-y-0.5">
-            <p
-              className={`text-[11px] sm:text-xs font-semibold leading-tight ${
-                pnl >= 0 ? 'text-emerald-600' : 'text-rose-600'
-              }`}
-            >
-              {pnl >= 0 ? '+' : ''}
-              {formatUSD(pnl)} ({pnl >= 0 ? '+' : ''}
-              {pnlPct.toFixed(1)}%)
-            </p>
-            <p className="text-[11px] text-slate-400 leading-tight">
-              {trackedMarketCount}/{owned.length} {t('setsPriced', lang)}
-            </p>
-          </div>
+          {trackedMarketCount > 0 ? (
+            <div className="mt-1 space-y-0.5">
+              <p
+                className={`text-[11px] sm:text-xs font-semibold leading-tight ${
+                  pnl >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                }`}
+              >
+                {pnl >= 0 ? '+' : ''}
+                {formatUSD(pnl)}
+                {pricedCost > 0 ? ` (${pnl >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)` : ''}
+              </p>
+              <p className="text-[11px] text-slate-400 leading-tight">
+                {trackedMarketCount}/{owned.length} {t('setsPriced', lang)} ·{' '}
+                {t('pricedCostBasis', lang)} {formatUSD(pricedCost)}
+              </p>
+            </div>
+          ) : (
+            <p className="mt-1 text-[11px] text-slate-400">{t('noPricedYet', lang)}</p>
+          )}
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs">

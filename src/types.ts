@@ -27,9 +27,11 @@ export interface LegoSet {
   purchase_price: number; // USD per unit
   retail_price: number | null; // MSRP USD per unit
   market_price: number | null; // General / fallback market price USD per unit
-  market_price_new: number | null; // Sealed / MISB market price USD per unit (e.g., BrickLink New)
-  market_price_used: number | null; // Used / Built market price USD per unit (e.g., BrickLink Used)
+  market_price_new: number | null; // Sealed / MISB market price USD per unit (e.g., BrickVault / BrickOwl New)
+  market_price_used: number | null; // Used / Built market price USD per unit (e.g., BrickOwl Used)
   market_price_updated_at: string | null; // ISO date string
+  price_source: string; // e.g. 'BrickVault + BrickOwl', 'Manual', ''
+  is_watched: boolean; // Starred for periodic Market Watch price refreshes
   sold_price: number | null; // Actual sold price USD per unit (when condition === 'Sold')
   sold_date: string | null; // YYYY-MM-DD
   store: string;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
+import { ExternalLink, Pencil, Star, Trash2 } from 'lucide-react';
 import { getEffectiveMarketPrice, type LegoSet } from '../types';
 import {
   calcRoi,
@@ -16,9 +16,10 @@ interface SetTableProps {
   lang: Lang;
   onEdit: (set: LegoSet) => void;
   onDelete: (id: string) => Promise<void>;
+  onToggleWatch: (set: LegoSet) => Promise<void>;
 }
 
-export function SetTable({ sets, lang, onEdit, onDelete }: SetTableProps) {
+export function SetTable({ sets, lang, onEdit, onDelete, onToggleWatch }: SetTableProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   return (
     <>
@@ -61,6 +62,7 @@ export function SetTable({ sets, lang, onEdit, onDelete }: SetTableProps) {
                   <span className="font-mono text-[11px] font-semibold text-slate-500">
                     #{set.set_number}
                   </span>
+                  {set.is_watched && <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
                   <span
                     className={`text-[10px] font-semibold px-1.5 py-0.2 rounded-full border truncate ${getConditionBadgeClass(
                       set.condition
@@ -233,6 +235,18 @@ export function SetTable({ sets, lang, onEdit, onDelete }: SetTableProps) {
                   </td>
                   <td className="py-3 px-4 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void onToggleWatch(set)}
+                        className={`p-1.5 rounded-md ${
+                          set.is_watched
+                            ? 'text-amber-500 hover:bg-amber-50'
+                            : 'text-slate-300 hover:text-amber-500 hover:bg-slate-100'
+                        }`}
+                        title={t('watchLabel', lang)}
+                      >
+                        <Star className={`w-3.5 h-3.5 ${set.is_watched ? 'fill-amber-400' : ''}`} />
+                      </button>
                       <a
                         href={bricklink.url}
                         target="_blank"

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Gift } from 'lucide-react';
+import { Gift, Star } from 'lucide-react';
 import { getEffectiveMarketPrice, type LegoSet } from '../types';
 import {
   calcRoi,
@@ -13,9 +13,20 @@ interface SetGalleryProps {
   sets: LegoSet[];
   lang: Lang;
   onEdit: (set: LegoSet) => void;
+  onToggleWatch: (set: LegoSet) => Promise<void>;
 }
 
-function GalleryTile({ set, lang, onEdit }: { set: LegoSet; lang: Lang; onEdit: (s: LegoSet) => void }) {
+function GalleryTile({
+  set,
+  lang,
+  onEdit,
+  onToggleWatch,
+}: {
+  set: LegoSet;
+  lang: Lang;
+  onEdit: (s: LegoSet) => void;
+  onToggleWatch: (s: LegoSet) => Promise<void>;
+}) {
   const [imgError, setImgError] = useState(false);
   const effMarket = getEffectiveMarketPrice(set);
   const roi = calcRoi(set);
@@ -74,6 +85,27 @@ function GalleryTile({ set, lang, onEdit }: { set: LegoSet; lang: Lang; onEdit: 
             )}
           </div>
         )}
+
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={(e) => {
+            e.stopPropagation();
+            void onToggleWatch(set);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.stopPropagation();
+              void onToggleWatch(set);
+            }
+          }}
+          className={`absolute bottom-2 right-2 p-1 rounded-full bg-white/90 border border-slate-200/80 shadow-xs transition-colors ${
+            set.is_watched ? 'text-amber-500' : 'text-slate-300 hover:text-amber-500'
+          }`}
+          title={t('watchLabel', lang)}
+        >
+          <Star className={`w-3.5 h-3.5 ${set.is_watched ? 'fill-amber-400' : ''}`} />
+        </span>
       </div>
 
       {/* Compact Caption */}
@@ -111,11 +143,17 @@ function GalleryTile({ set, lang, onEdit }: { set: LegoSet; lang: Lang; onEdit: 
   );
 }
 
-export function SetGallery({ sets, lang, onEdit }: SetGalleryProps) {
+export function SetGallery({ sets, lang, onEdit, onToggleWatch }: SetGalleryProps) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3.5">
       {sets.map((set) => (
-        <GalleryTile key={set.id} set={set} lang={lang} onEdit={onEdit} />
+        <GalleryTile
+          key={set.id}
+          set={set}
+          lang={lang}
+          onEdit={onEdit}
+          onToggleWatch={onToggleWatch}
+        />
       ))}
     </div>
   );
