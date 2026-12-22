@@ -10,7 +10,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import type { LegoSet } from '../types';
+import { getEffectiveMarketPrice, type LegoSet } from '../types';
 import {
   calcCentsPerPiece,
   calcRoi,
@@ -29,13 +29,14 @@ interface SetCardProps {
 }
 
 export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardProps) {
+  const effectiveMarket = getEffectiveMarketPrice(set);
   const [imgError, setImgError] = useState(false);
   const [showPriceMenu, setShowPriceMenu] = useState(false);
   const [editingPrice, setEditingPrice] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [priceDraft, setPriceDraft] = useState(
-    set.market_price != null ? String(set.market_price) : ''
+    effectiveMarket.price != null ? String(effectiveMarket.price) : ''
   );
   const [savingPrice, setSavingPrice] = useState(false);
 
@@ -189,7 +190,7 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
           </div>
           <div className="text-right">
             <span className="text-slate-400 block text-[11px]">
-              {set.condition === 'Sold' ? 'Sold For' : 'Est. Market'}
+              {set.condition === 'Sold' ? 'Sold For' : `Market (${effectiveMarket.basis})`}
             </span>
             {set.condition === 'Sold' ? (
               <div className="inline-flex flex-col items-end">
@@ -234,14 +235,22 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
               <button
                 type="button"
                 onClick={() => {
-                  setPriceDraft(set.market_price != null ? String(set.market_price) : '');
+                  setPriceDraft(
+                    effectiveMarket.price != null ? String(effectiveMarket.price) : ''
+                  );
                   setEditingPrice(true);
                 }}
                 className="group inline-flex flex-col items-end"
-                title="Click to quick-update market price"
+                title={
+                  set.market_price_new != null || set.market_price_used != null
+                    ? `New: ${formatUSD(set.market_price_new)} | Used: ${formatUSD(
+                        set.market_price_used
+                      )} (click to quick-update)`
+                    : 'Click to quick-update market price'
+                }
               >
                 <span className="font-bold text-slate-900 text-sm group-hover:text-[#D01012] transition-colors">
-                  {set.market_price != null ? formatUSD(set.market_price) : 'Add price'}
+                  {effectiveMarket.price != null ? formatUSD(effectiveMarket.price) : 'Add price'}
                 </span>
                 {roi && (
                   <span

@@ -9,10 +9,12 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  Upload,
 } from 'lucide-react';
 import {
   CATEGORIES,
   CONDITIONS,
+  getEffectiveMarketPrice,
   type LegoCategory,
   type LegoCondition,
   type LegoSet,
@@ -20,6 +22,7 @@ import {
   type SortField,
 } from './types';
 import {
+  bulkInsertSets,
   clearAllLocalSets,
   importSetsFromJson,
   isUsingDemoData,
@@ -35,6 +38,7 @@ import { SetCard } from './components/SetCard';
 import { SetTable } from './components/SetTable';
 import { SetFormModal } from './components/SetFormModal';
 import { SettingsModal } from './components/SettingsModal';
+import { BatchImportModal } from './components/BatchImportModal';
 
 type ActiveTab = 'collection' | 'analytics';
 type ViewMode = 'grid' | 'table';
@@ -64,6 +68,7 @@ export default function App() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingSet, setEditingSet] = useState<LegoSet | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   async function refreshData() {
     setLoading(true);
@@ -136,8 +141,8 @@ export default function App() {
           return b.purchase_price * b.quantity - a.purchase_price * a.quantity;
         case 'market_price_desc':
           return (
-            (b.market_price ?? b.purchase_price) * b.quantity -
-            (a.market_price ?? a.purchase_price) * a.quantity
+            (getEffectiveMarketPrice(b).price ?? b.purchase_price) * b.quantity -
+            (getEffectiveMarketPrice(a).price ?? a.purchase_price) * a.quantity
           );
         case 'roi_desc': {
           const rA = calcRoi(a);
@@ -168,11 +173,19 @@ export default function App() {
 
   async function handleQuickPriceUpdate(set: LegoSet, newMarketPrice: number) {
     const today = new Date().toISOString().slice(0, 10);
+    const prefersNew = set.condition === 'Sealed (MISB)' || set.condition === 'Wishlist';
     await saveSet({
       ...set,
       market_price: newMarketPrice,
+      market_price_new: prefersNew ? newMarketPrice : set.market_price_new,
+      market_price_used: !prefersNew ? newMarketPrice : set.market_price_used,
       market_price_updated_at: today,
     });
+    await refreshData();
+  }
+
+  async function handleBatchImport(rows: LegoSetInput[]) {
+    await bulkInsertSets(rows);
     await refreshData();
   }
 
@@ -255,6 +268,16 @@ export default function App() {
                 {storageMode === 'supabase' ? 'Cloud' : 'Local'}
               </span>
               <Settings className="w-3.5 h-3.5 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors"
+              title="Batch import from LEGO.com PDF, Quick List, or CSV"
+            >
+              <Upload className="w-4 h-4" />
+              <span className="hidden sm:inline">Import</span>
             </button>
 
             <button
@@ -563,6 +586,15 @@ export default function App() {
           onClose={() => setFormOpen(false)}
           onSave={handleSaveSet}
           onDelete={handleDeleteSet}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
+
+      {importOpen && (
+        <BatchImportModal
+          existingSets={sets}
+          onClose={() => setImportOpen(false)}
+          onImport={handleBatchImport}
           onOpenSettings={() => setSettingsOpen(true)}
         />
       )}

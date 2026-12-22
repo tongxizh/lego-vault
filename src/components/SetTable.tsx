@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
-import type { LegoSet } from '../types';
+import { getEffectiveMarketPrice, type LegoSet } from '../types';
 import {
   calcRoi,
   formatInt,
@@ -38,6 +38,7 @@ export function SetTable({ sets, onEdit, onDelete }: SetTableProps) {
           <tbody className="divide-y divide-slate-100">
             {sets.map((set) => {
               const roi = calcRoi(set);
+              const effMarket = getEffectiveMarketPrice(set);
               const links = getMarketPriceLinks(set.set_number, set.name);
               const bricklink = links[0];
               const brickeconomy = links[1];
@@ -108,8 +109,13 @@ export function SetTable({ sets, onEdit, onDelete }: SetTableProps) {
                       <span className="text-indigo-700">
                         {set.sold_price != null ? formatUSD(set.sold_price * set.quantity) : '—'}
                       </span>
-                    ) : set.market_price != null ? (
-                      formatUSD(set.market_price * set.quantity)
+                    ) : effMarket.price != null ? (
+                      <div>
+                        <span>{formatUSD(effMarket.price * set.quantity)}</span>
+                        <span className="ml-1 text-[10px] font-medium text-slate-400">
+                          {effMarket.basis}
+                        </span>
+                      </div>
                     ) : (
                       '—'
                     )}

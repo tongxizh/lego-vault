@@ -1,4 +1,4 @@
-import type { LegoCategory, LegoCondition, LegoSet } from '../types';
+import { getEffectiveMarketPrice, type LegoCategory, type LegoCondition, type LegoSet } from '../types';
 
 export function formatUSD(amount: number | null | undefined): string {
   if (amount == null || Number.isNaN(amount)) return '—';
@@ -22,7 +22,8 @@ export interface RoiResult {
 }
 
 export function calcRoi(set: LegoSet): RoiResult | null {
-  const referencePrice = set.condition === 'Sold' ? set.sold_price : set.market_price;
+  const referencePrice =
+    set.condition === 'Sold' ? set.sold_price : getEffectiveMarketPrice(set).price;
   if (referencePrice == null) return null;
 
   const value = referencePrice * set.quantity;

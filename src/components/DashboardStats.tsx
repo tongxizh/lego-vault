@@ -1,5 +1,10 @@
 import { Box, DollarSign, Gift, Layers, TrendingDown, TrendingUp } from 'lucide-react';
-import { isActiveOwnedCondition, isFreeCategory, type LegoSet } from '../types';
+import {
+  getEffectiveMarketPrice,
+  isActiveOwnedCondition,
+  isFreeCategory,
+  type LegoSet,
+} from '../types';
 import { calcCentsPerPiece, calcRoi, formatInt, formatUSD } from '../lib/format';
 
 interface DashboardStatsProps {
@@ -25,19 +30,19 @@ export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
   const freeOwned = owned.filter((s) => isFreeCategory(s.category) || s.purchase_price === 0);
   const freeBoxes = freeOwned.reduce((acc, s) => acc + s.quantity, 0);
   const freeMarketValue = freeOwned.reduce(
-    (acc, s) => acc + (s.market_price ?? 0) * s.quantity,
+    (acc, s) => acc + (getEffectiveMarketPrice(s).price ?? 0) * s.quantity,
     0
   );
   const totalPieces = owned.reduce((acc, s) => acc + (s.pieces ?? 0) * s.quantity, 0);
   const totalSpent = owned.reduce((acc, s) => acc + s.purchase_price * s.quantity, 0);
   const totalMarketValue = owned.reduce(
-    (acc, s) => acc + (s.market_price ?? s.purchase_price) * s.quantity,
+    (acc, s) => acc + (getEffectiveMarketPrice(s).price ?? s.purchase_price) * s.quantity,
     0
   );
   const pnl = totalMarketValue - totalSpent;
   const pnlPct = totalSpent > 0 ? (pnl / totalSpent) * 100 : 0;
   const avgCentsPerPiece = totalPieces > 0 ? (totalSpent / totalPieces) * 100 : null;
-  const trackedMarketCount = owned.filter((s) => s.market_price != null).length;
+  const trackedMarketCount = owned.filter((s) => getEffectiveMarketPrice(s).price != null).length;
 
   // Grouped breakdowns for Analytics mode
   const byStore = Object.entries(
@@ -56,7 +61,7 @@ export function DashboardStats({ sets, compact = false }: DashboardStatsProps) {
         const key = s.theme || 'Other';
         if (!acc[key]) acc[key] = { spent: 0, value: 0, boxes: 0, pieces: 0 };
         acc[key].spent += s.purchase_price * s.quantity;
-        acc[key].value += (s.market_price ?? s.purchase_price) * s.quantity;
+        acc[key].value += (getEffectiveMarketPrice(s).price ?? s.purchase_price) * s.quantity;
         acc[key].boxes += s.quantity;
         acc[key].pieces += (s.pieces ?? 0) * s.quantity;
         return acc;
