@@ -127,8 +127,8 @@ export default function App() {
     saveLang(next);
   }
 
-  async function refreshData() {
-    setLoading(true);
+  async function refreshData(silent = false) {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       if (supabase) {
@@ -144,7 +144,7 @@ export default function App() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load collection.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
@@ -276,34 +276,58 @@ export default function App() {
 
   async function handleSaveSet(input: LegoSetInput) {
     await saveSet(input);
-    await refreshData();
+    await refreshData(true);
   }
 
   async function handleDeleteSet(id: string) {
-    await removeSet(id);
-    await refreshData();
+    setSets((prev) => prev.filter((s) => s.id !== id));
+    try {
+      await removeSet(id);
+      await refreshData(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete set.');
+      await refreshData(true);
+    }
   }
 
   async function handleQuickPriceUpdate(set: LegoSet, newMarketPrice: number) {
     const today = new Date().toISOString().slice(0, 10);
     const prefersNew = set.condition === 'Sealed (MISB)' || set.condition === 'Wishlist';
-    await saveSet({
-      ...set,
+    const patch = {
       market_price: newMarketPrice,
       market_price_new: prefersNew ? newMarketPrice : set.market_price_new,
       market_price_used: !prefersNew ? newMarketPrice : set.market_price_used,
       market_price_updated_at: today,
       price_source: 'Manual',
-    });
-    await refreshData();
+    };
+    setSets((prev) => prev.map((s) => (s.id === set.id ? { ...s, ...patch } : s)));
+    try {
+      await saveSet({ ...set, ...patch });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update price.');
+      await refreshData(true);
+    }
   }
 
   async function handleToggleWatch(set: LegoSet) {
-    await saveSet({
-      ...set,
-      is_watched: !set.is_watched,
-    });
-    await refreshData();
+    const nextWatched = !set.is_watched;
+    // Optimistic instant UI toggle: zero reload, zero scroll jump!
+    setSets((prev) => prev.map((s) => (s.id === set.id ? { ...s, is_watched: nextWatched } : s)));
+    setError(null);
+    try {
+      await saveSet({
+        ...set,
+        is_watched: nextWatched,
+      });
+    } catch (err) {
+      // Revert if database write failed (e.g., migration_005 not run yet)
+      setSets((prev) => prev.map((s) => (s.id === set.id ? { ...s, is_watched: set.is_watched } : s)));
+      setError(
+        err instanceof Error
+          ? `Failed to save star: ${err.message}`
+          : 'Failed to update watched status.'
+      );
+    }
   }
 
   async function handleRefreshWatchedPrices() {
@@ -365,7 +389,7 @@ export default function App() {
 
     setRefreshingWatched(false);
     setRefreshProgress(null);
-    await refreshData();
+    await refreshData(true);
 
     if (updatedRows === 0 && firstError) {
       setRefreshMsg(firstError);
@@ -380,7 +404,7 @@ export default function App() {
 
   async function handleBatchImport(rows: LegoSetInput[]) {
     await bulkInsertSets(rows);
-    await refreshData();
+    await refreshData(true);
   }
 
   async function handleAutoFillMissing() {
@@ -424,7 +448,7 @@ export default function App() {
 
     setBackfilling(false);
     setBackfillProgress(null);
-    await refreshData();
+    await refreshData(true);
 
     if (missingKey) {
       setBackfillMsg(
@@ -713,6 +737,35 @@ export default function App() {
 
                 <button
                   type="button"
+                  disabled={refreshingWatched || quickCounts.WATCHED === 0}
+                  onClick={handleRefreshWatchedPrices}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
+                    quickCounts.WATCHED > 0
+                      ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500 shadow-xs'
+                      : 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                  }`}
+                  title={
+                    quickCounts.WATCHED > 0
+                      ? 'Fetch latest New (BrickVault) & Used (BrickOwl) prices for all starred sets'
+                      : lang === 'zh'
+                      ? '先点击任意乐高上的 ⭐ 星星关注，再一键刷新市价'
+                      : 'Star sets first, then click to refresh their market prices'
+                  }
+                >
+                  {refreshingWatched ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {refreshingWatched && refreshProgress
+                      ? `${t('refreshingPrices', lang)} ${refreshProgress.done}/${refreshProgress.total}...`
+                      : `${t('refreshWatched', lang)} (${quickCounts.WATCHED})`}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setShowFilters((v) => !v)}
                   className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
                     showFilters || activeDropdownCount > 0
@@ -811,27 +864,6 @@ export default function App() {
                   />
                   {t('watchedQuick', lang)} ({quickCounts.WATCHED})
                 </button>
-
-                {quickCounts.WATCHED > 0 && (
-                  <button
-                    type="button"
-                    disabled={refreshingWatched}
-                    onClick={handleRefreshWatchedPrices}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-60 shrink-0"
-                    title="Fetch latest New (BrickVault) & Used (BrickOwl) prices for all starred sets"
-                  >
-                    {refreshingWatched ? (
-                      <Loader2 className="w-3 h-3 animate-spin text-[#FFD500]" />
-                    ) : (
-                      <RefreshCw className="w-3 h-3 text-[#FFD500]" />
-                    )}
-                    <span>
-                      {refreshingWatched && refreshProgress
-                        ? `${t('refreshingPrices', lang)} ${refreshProgress.done}/${refreshProgress.total}...`
-                        : t('refreshWatched', lang)}
-                    </span>
-                  </button>
-                )}
 
                 {quickCounts.FREE_GWP > 0 && (
                   <button
