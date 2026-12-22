@@ -19,7 +19,7 @@ create table if not exists public.lego_sets (
   image_url text default '',
 
   -- Purchase & valuation ledger (USD)
-  purchase_date date not null default current_date,
+  purchase_date date,
   purchase_price numeric(10, 2) not null default 0,
   retail_price numeric(10, 2),
   market_price numeric(10, 2),

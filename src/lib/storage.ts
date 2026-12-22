@@ -168,7 +168,8 @@ export async function loadSets(): Promise<{ sets: LegoSet[]; mode: 'supabase' | 
     const { data, error } = await supabase
       .from('lego_sets')
       .select('*')
-      .order('purchase_date', { ascending: false });
+      .order('purchase_date', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false });
 
     if (error) {
       throw new Error(`Failed to load from Supabase: ${error.message}`);
@@ -342,7 +343,7 @@ export async function importSetsFromJson(rawJson: string): Promise<LegoSet[]> {
     release_year: item.release_year ? Number(item.release_year) : null,
     pieces: item.pieces ? Number(item.pieces) : null,
     image_url: String(item.image_url ?? ''),
-    purchase_date: String(item.purchase_date ?? now.slice(0, 10)),
+    purchase_date: item.purchase_date ? String(item.purchase_date) : null,
     purchase_price: Number(item.purchase_price ?? 0),
     retail_price: item.retail_price != null && item.retail_price !== '' ? Number(item.retail_price) : null,
     market_price: item.market_price != null && item.market_price !== '' ? Number(item.market_price) : null,

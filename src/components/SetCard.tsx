@@ -20,15 +20,17 @@ import {
   getConditionBadgeClass,
 } from '../lib/format';
 import { getMarketPriceLinks } from '../lib/marketLinks';
+import { labelCategory, labelCondition, t, type Lang } from '../lib/i18n';
 
 interface SetCardProps {
   set: LegoSet;
+  lang: Lang;
   onEdit: (set: LegoSet) => void;
   onDelete: (id: string) => Promise<void>;
   onQuickPriceUpdate: (set: LegoSet, newMarketPrice: number) => Promise<void>;
 }
 
-export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardProps) {
+export function SetCard({ set, lang, onEdit, onDelete, onQuickPriceUpdate }: SetCardProps) {
   const effectiveMarket = getEffectiveMarketPrice(set);
   const [imgError, setImgError] = useState(false);
   const [showPriceMenu, setShowPriceMenu] = useState(false);
@@ -74,7 +76,7 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
             <div className="w-16 h-10 rounded-lg bg-[#D01012]/10 border border-[#D01012]/20 flex items-center justify-center font-mono font-bold text-[#D01012] text-sm">
               #{set.set_number || 'LEGO'}
             </div>
-            <span className="text-[11px] mt-1.5">No box image</span>
+            <span className="text-[11px] mt-1.5">{t('noBoxImage', lang)}</span>
           </div>
         )}
 
@@ -90,14 +92,14 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
               ×{set.quantity}
             </span>
           )}
-          {set.category && set.category !== 'Purchase' && (
+          {((set.category && set.category !== 'Purchase') || set.purchase_price === 0) && (
             <span
               className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border shadow-xs ${getCategoryBadgeClass(
-                set.category
+                set.category !== 'Purchase' ? set.category : 'GWP'
               )}`}
             >
               <Gift className="w-3 h-3" />
-              {set.category}
+              {labelCategory(set.category !== 'Purchase' ? set.category : 'GWP', lang)}
             </span>
           )}
         </div>
@@ -108,7 +110,7 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
             set.condition
           )}`}
         >
-          {set.condition}
+          {labelCondition(set.condition, lang)}
         </span>
       </div>
 
@@ -133,14 +135,14 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
                     }}
                     className="px-2 py-1 rounded-md bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700"
                   >
-                    {deleting ? '...' : 'Delete'}
+                    {deleting ? '...' : t('delete', lang)}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
                     className="px-1.5 py-1 text-[11px] text-slate-500 hover:text-slate-800"
                   >
-                    No
+                    {t('cancel', lang)}
                   </button>
                 </div>
               ) : (
@@ -176,11 +178,9 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
         {/* Purchase Ledger Row */}
         <div className="grid grid-cols-2 gap-2 bg-slate-50 rounded-xl p-2.5 text-xs">
           <div>
-            <span className="text-slate-400 block text-[11px]">Paid</span>
+            <span className="text-slate-400 block text-[11px]">{t('paid', lang)}</span>
             <span className="font-bold text-slate-900 text-sm">
-              {set.purchase_price === 0 && set.category !== 'Purchase'
-                ? 'Free ($0)'
-                : formatUSD(set.purchase_price)}
+              {set.purchase_price === 0 ? t('freeZero', lang) : formatUSD(set.purchase_price)}
             </span>
             {set.quantity > 1 && (
               <span className="text-[11px] text-slate-500 block">
@@ -190,7 +190,13 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
           </div>
           <div className="text-right">
             <span className="text-slate-400 block text-[11px]">
-              {set.condition === 'Sold' ? 'Sold For' : `Market (${effectiveMarket.basis})`}
+              {set.condition === 'Sold'
+                ? t('soldFor', lang)
+                : effectiveMarket.basis === 'New'
+                ? t('marketNew', lang)
+                : effectiveMarket.basis === 'Used'
+                ? t('marketUsed', lang)
+                : t('marketEst', lang)}
             </span>
             {set.condition === 'Sold' ? (
               <div className="inline-flex flex-col items-end">
@@ -228,7 +234,7 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
                   disabled={savingPrice}
                   className="px-1.5 py-0.5 text-[11px] font-semibold bg-slate-900 text-white rounded"
                 >
-                  Save
+                  {t('save', lang)}
                 </button>
               </form>
             ) : (
@@ -250,7 +256,9 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
                 }
               >
                 <span className="font-bold text-slate-900 text-sm group-hover:text-[#D01012] transition-colors">
-                  {effectiveMarket.price != null ? formatUSD(effectiveMarket.price) : 'Add price'}
+                  {effectiveMarket.price != null
+                    ? formatUSD(effectiveMarket.price)
+                    : t('addPrice', lang)}
                 </span>
                 {roi && (
                   <span
@@ -286,7 +294,7 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
           </span>
           <span className="inline-flex items-center gap-1">
             <Calendar className="w-3.5 h-3.5 text-slate-400" />
-            {set.purchase_date}
+            {set.purchase_date || t('dateUnknown', lang)}
           </span>
           {set.location && (
             <span className="inline-flex items-center gap-1 truncate">
@@ -309,7 +317,9 @@ export function SetCard({ set, onEdit, onDelete, onQuickPriceUpdate }: SetCardPr
             onClick={() => setShowPriceMenu((v) => !v)}
             className="w-full flex items-center justify-between text-xs font-medium text-slate-600 hover:text-[#D01012] py-1 transition-colors"
           >
-            <span>Check Market Price ({set.set_number})</span>
+            <span>
+              {t('checkMarketPrice', lang)} ({set.set_number})
+            </span>
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
 

@@ -16,9 +16,11 @@ import type { LegoSet } from '../types';
 import { getRebrickableApiKey, setRebrickableApiKey } from '../lib/rebrickable';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { exportSetsToCsv, exportSetsToJson } from '../lib/storage';
+import { t, type Lang } from '../lib/i18n';
 
 interface SettingsModalProps {
   sets: LegoSet[];
+  lang: Lang;
   storageMode: 'local' | 'supabase';
   userEmail: string | null;
   onClose: () => void;
@@ -30,6 +32,7 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   sets,
+  lang,
   storageMode,
   userEmail,
   onClose,
@@ -106,7 +109,7 @@ export function SettingsModal({
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <h2 className="text-lg font-bold text-slate-900">Settings & Data</h2>
+          <h2 className="text-lg font-bold text-slate-900">{t('settingsTitle', lang)}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -126,7 +129,7 @@ export function SettingsModal({
                 ) : (
                   <Database className="w-4 h-4 text-amber-600" />
                 )}
-                Database & Cloud Sync
+                {t('dbSyncTitle', lang)}
               </h3>
               <span
                 className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
@@ -154,7 +157,7 @@ export function SettingsModal({
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 shrink-0"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    Sign out
+                    {t('signOut', lang)}
                   </button>
                 </div>
               ) : (
@@ -183,7 +186,7 @@ export function SettingsModal({
                       onClick={() => handleSupabaseAuth('signin')}
                       className="flex-1 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
                     >
-                      {authLoading ? 'Signing in...' : 'Sign In'}
+                      {authLoading ? t('signingIn', lang) : t('signIn', lang)}
                     </button>
                     {allowPublicSignup && (
                       <button
@@ -196,9 +199,7 @@ export function SettingsModal({
                       </button>
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    Private personal vault — public sign-up is disabled.
-                  </p>
+                  <p className="text-[11px] text-slate-400">{t('privateVaultHint', lang)}</p>
                   {authStatus && <p className="text-xs text-slate-600">{authStatus}</p>}
                 </div>
               )
@@ -222,7 +223,7 @@ export function SettingsModal({
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <KeyRound className="w-4 h-4 text-[#D01012]" />
-                Rebrickable Auto-Fill Key (Free)
+                {t('rebrickableTitle', lang)}
               </h3>
               <a
                 href="https://rebrickable.com/api/"
@@ -230,7 +231,7 @@ export function SettingsModal({
                 rel="noopener noreferrer"
                 className="text-xs text-[#D01012] hover:underline inline-flex items-center gap-1 font-medium"
               >
-                Get free key <ExternalLink className="w-3 h-3" />
+                {t('getFreeKey', lang)} <ExternalLink className="w-3 h-3" />
               </a>
             </div>
             <p className="text-xs text-slate-500">
@@ -264,7 +265,7 @@ export function SettingsModal({
           {/* Export / Import Data (Data Scientist Friendly) */}
           <section className="space-y-3 border-t border-slate-100 pt-5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Data Export & Backup (CSV / JSON)
+              {t('exportBackupTitle', lang)}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
@@ -273,7 +274,7 @@ export function SettingsModal({
                 className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-semibold"
               >
                 <FileSpreadsheet className="w-4 h-4" />
-                Export CSV (pandas / Excel)
+                {t('exportCsv', lang)}
               </button>
               <button
                 type="button"
@@ -281,7 +282,7 @@ export function SettingsModal({
                 className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
               >
                 <Download className="w-4 h-4" />
-                Download JSON Backup
+                {t('downloadJson', lang)}
               </button>
             </div>
 

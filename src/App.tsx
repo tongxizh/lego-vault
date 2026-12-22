@@ -3,6 +3,8 @@ import {
   BarChart3,
   Cloud,
   Database,
+  Gift,
+  Languages,
   LayoutGrid,
   List,
   Loader2,
@@ -12,11 +14,13 @@ import {
   SlidersHorizontal,
   Sparkles,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   CATEGORIES,
   CONDITIONS,
   getEffectiveMarketPrice,
+  isFreeCategory,
   type LegoCategory,
   type LegoCondition,
   type LegoSet,
@@ -36,6 +40,14 @@ import {
 import { supabase } from './lib/supabase';
 import { lookupSetOnRebrickable } from './lib/rebrickable';
 import { calcRoi } from './lib/format';
+import {
+  getSavedLang,
+  labelCategory,
+  labelCondition,
+  saveLang,
+  t,
+  type Lang,
+} from './lib/i18n';
 import { DashboardStats } from './components/DashboardStats';
 import { SetCard } from './components/SetCard';
 import { SetTable } from './components/SetTable';
@@ -45,8 +57,10 @@ import { BatchImportModal } from './components/BatchImportModal';
 
 type ActiveTab = 'collection' | 'analytics';
 type ViewMode = 'grid' | 'table';
+type QuickPill = 'ALL' | 'FREE_GWP' | LegoCondition;
 
 export default function App() {
+  const [lang, setLang] = useState<Lang>(() => getSavedLang());
   const [sets, setSets] = useState<LegoSet[]>([]);
   const [storageMode, setStorageMode] = useState<'local' | 'supabase'>('local');
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -59,6 +73,7 @@ export default function App() {
 
   // Search & filters
   const [search, setSearch] = useState('');
+  const [quickPill, setQuickPill] = useState<QuickPill>('ALL');
   const [conditionFilter, setConditionFilter] = useState<LegoCondition | 'ALL'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<LegoCategory | 'ALL'>('ALL');
   const [storeFilter, setStoreFilter] = useState<string>('ALL');
@@ -79,6 +94,12 @@ export default function App() {
     null
   );
   const [backfillMsg, setBackfillMsg] = useState<string | null>(null);
+
+  function toggleLang() {
+    const next: Lang = lang === 'en' ? 'zh' : 'en';
+    setLang(next);
+    saveLang(next);
+  }
 
   async function refreshData() {
     setLoading(true);
@@ -120,9 +141,39 @@ export default function App() {
     [sets]
   );
 
+  // Live counts for 1-tap Quick Filter Pills
+  const quickCounts = useMemo(() => {
+    const counts: Record<string, number> = { ALL: sets.length, FREE_GWP: 0 };
+    for (const c of CONDITIONS) counts[c] = 0;
+    for (const s of sets) {
+      counts[s.condition] = (counts[s.condition] ?? 0) + 1;
+      if (isFreeCategory(s.category) || s.purchase_price === 0) {
+        counts.FREE_GWP++;
+      }
+    }
+    return counts;
+  }, [sets]);
+
+  function selectQuickPill(pill: QuickPill) {
+    setQuickPill(pill);
+    if (pill === 'ALL') {
+      setConditionFilter('ALL');
+      setCategoryFilter('ALL');
+    } else if (pill === 'FREE_GWP') {
+      setConditionFilter('ALL');
+      setCategoryFilter('ALL');
+    } else {
+      setConditionFilter(pill);
+      setCategoryFilter('ALL');
+    }
+  }
+
   const filteredSets = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = sets.filter((s) => {
+      if (quickPill === 'FREE_GWP' && !isFreeCategory(s.category) && s.purchase_price > 0) {
+        return false;
+      }
       if (conditionFilter !== 'ALL' && s.condition !== conditionFilter) return false;
       if (categoryFilter !== 'ALL' && (s.category || 'Purchase') !== categoryFilter) return false;
       if (
@@ -148,10 +199,22 @@ export default function App() {
 
     return [...list].sort((a, b) => {
       switch (sortBy) {
-        case 'purchase_date_desc':
-          return b.purchase_date.localeCompare(a.purchase_date);
-        case 'purchase_date_asc':
-          return a.purchase_date.localeCompare(b.purchase_date);
+        case 'purchase_date_desc': {
+          const dA = a.purchase_date || '';
+          const dB = b.purchase_date || '';
+          if (!dA && !dB) return b.created_at.localeCompare(a.created_at);
+          if (!dA) return 1;
+          if (!dB) return -1;
+          return dB.localeCompare(dA);
+        }
+        case 'purchase_date_asc': {
+          const dA = a.purchase_date || '';
+          const dB = b.purchase_date || '';
+          if (!dA && !dB) return a.created_at.localeCompare(b.created_at);
+          if (!dA) return 1;
+          if (!dB) return -1;
+          return dA.localeCompare(dB);
+        }
         case 'purchase_price_desc':
           return b.purchase_price * b.quantity - a.purchase_price * a.quantity;
         case 'market_price_desc':
@@ -174,7 +237,17 @@ export default function App() {
           return 0;
       }
     });
-  }, [sets, search, conditionFilter, categoryFilter, hideArchived, storeFilter, themeFilter, sortBy]);
+  }, [
+    sets,
+    search,
+    quickPill,
+    conditionFilter,
+    categoryFilter,
+    hideArchived,
+    storeFilter,
+    themeFilter,
+    sortBy,
+  ]);
 
   async function handleSaveSet(input: LegoSetInput) {
     await saveSet(input);
@@ -217,10 +290,15 @@ export default function App() {
       const s = missingMetaSets[i];
       try {
         const info = await lookupSetOnRebrickable(s.set_number);
+        const autoGwp =
+          s.purchase_price === 0 &&
+          s.category === 'Purchase' &&
+          info.theme.toLowerCase().includes('promotional');
         await saveSet({
           ...s,
           name: s.name.startsWith('LEGO Set #') && info.name ? info.name : s.name,
           theme: s.theme === 'Other' && info.theme ? info.theme : s.theme,
+          category: autoGwp ? 'GWP' : s.category,
           release_year: s.release_year ?? info.release_year,
           pieces: s.pieces ?? info.pieces,
           image_url: s.image_url || info.image_url,
@@ -248,7 +326,11 @@ export default function App() {
       );
       setSettingsOpen(true);
     } else {
-      setBackfillMsg(`Auto-Filled ${filled} of ${missingMetaSets.length} set(s) with box art & details!`);
+      setBackfillMsg(
+        lang === 'zh'
+          ? `已成功自动补全 ${filled} / ${missingMetaSets.length} 套乐高的盒图与参数！`
+          : `Auto-Filled ${filled} of ${missingMetaSets.length} set(s) with box art & details!`
+      );
     }
   }
 
@@ -262,26 +344,44 @@ export default function App() {
     setFormOpen(true);
   }
 
-  const activeFilterCount =
-    (conditionFilter !== 'ALL' ? 1 : 0) +
-    (categoryFilter !== 'ALL' ? 1 : 0) +
+  function resetAllFilters() {
+    setSearch('');
+    setQuickPill('ALL');
+    setConditionFilter('ALL');
+    setCategoryFilter('ALL');
+    setStoreFilter('ALL');
+    setThemeFilter('ALL');
+    setHideArchived(false);
+  }
+
+  const activeDropdownCount =
     (storeFilter !== 'ALL' ? 1 : 0) +
-    (themeFilter !== 'ALL' ? 1 : 0);
+    (themeFilter !== 'ALL' ? 1 : 0) +
+    (categoryFilter !== 'ALL' ? 1 : 0);
+
+  const visibleQuickConditions: LegoCondition[] = [
+    'Sealed (MISB)',
+    'Built',
+    'In Progress',
+    'Disassembled',
+    'Wishlist',
+    'Sold',
+  ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-24 sm:pb-12">
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-28 sm:pb-12">
       {/* Top Navigation Header */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 pt-safe">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 h-15 sm:h-16 flex items-center justify-between gap-2">
           {/* Brand */}
-          <div className="flex items-center gap-2.5">
-            <img src="/icon.svg" alt="BrickVault" className="w-9 h-9 rounded-xl shadow-xs" />
+          <div className="flex items-center gap-2">
+            <img src="/icon.svg" alt="BrickVault" className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shadow-xs" />
             <div>
               <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 leading-none">
                 BrickVault
               </h1>
               <p className="text-[11px] text-slate-500 mt-0.5 hidden sm:block">
-                Personal LEGO Inventory & Value Ledger
+                {t('subtitle', lang)}
               </p>
             </div>
           </div>
@@ -298,7 +398,7 @@ export default function App() {
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
-              Collection ({sets.length})
+              {t('collection', lang)} ({sets.length})
             </button>
             <button
               type="button"
@@ -310,12 +410,23 @@ export default function App() {
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5" />
-              Analytics
+              {t('analytics', lang)}
             </button>
           </nav>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* 1-Click Language Toggle */}
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+              title="Switch Language / 切换中英文"
+            >
+              <Languages className="w-3.5 h-3.5 text-slate-500" />
+              <span>{lang === 'en' ? '中文' : 'EN'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -328,41 +439,42 @@ export default function App() {
                 <Database className="w-3.5 h-3.5 text-amber-600" />
               )}
               <span className="hidden md:inline">
-                {storageMode === 'supabase' ? 'Cloud' : 'Local'}
+                {storageMode === 'supabase' ? t('cloud', lang) : t('local', lang)}
               </span>
               <Settings className="w-3.5 h-3.5 text-slate-400" />
             </button>
 
+            {/* Clear labeled Import button (visible on both mobile & desktop!) */}
             <button
               type="button"
               onClick={() => setImportOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors"
               title="Batch import from LEGO.com PDF, Quick List, or CSV"
             >
-              <Upload className="w-4 h-4" />
-              <span className="hidden sm:inline">Import</span>
+              <Upload className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span>{t('importBtn', lang)}</span>
             </button>
 
+            {/* Desktop Add Set button (hidden on mobile since bottom nav has the primary + button) */}
             <button
               type="button"
               onClick={openAddModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D01012] hover:bg-[#b50e10] text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D01012] hover:bg-[#b50e10] text-white text-sm font-semibold shadow-xs transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Set</span>
+              <span>{t('addSet', lang)}</span>
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-5">
+      <main className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-5 space-y-4 sm:space-y-5">
         {/* Sample Data Notice */}
         {demoBanner && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
             <span>
-              <strong>Sample collection loaded</strong> so you can explore the charts and price
-              lookup links right away.
+              <strong>{t('sampleLoaded', lang)}</strong> {t('sampleDesc', lang)}
             </span>
             <button
               type="button"
@@ -372,7 +484,7 @@ export default function App() {
               }}
               className="px-3 py-1 rounded-lg bg-amber-900 text-white font-semibold hover:bg-amber-800 shrink-0"
             >
-              Clear Samples & Start Fresh
+              {t('clearSamples', lang)}
             </button>
           </div>
         )}
@@ -387,8 +499,7 @@ export default function App() {
         {!demoBanner && !loading && missingMetaSets.length > 0 && (
           <div className="bg-sky-50 border border-sky-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900">
             <span>
-              <strong>{missingMetaSets.length} set(s)</strong> are missing box art, theme, or piece
-              count.
+              <strong>{missingMetaSets.length}</strong> {t('missingMetaSuffix', lang)}
             </span>
             <button
               type="button"
@@ -403,8 +514,8 @@ export default function App() {
               )}
               <span>
                 {backfilling && backfillProgress
-                  ? `Auto-Filling ${backfillProgress.done}/${backfillProgress.total}...`
-                  : 'Auto-Fill Missing Info'}
+                  ? `${t('autoFilling', lang)} ${backfillProgress.done}/${backfillProgress.total}...`
+                  : t('autoFillMissing', lang)}
               </span>
             </button>
           </div>
@@ -418,70 +529,70 @@ export default function App() {
               onClick={() => setBackfillMsg(null)}
               className="text-emerald-700 hover:underline font-semibold"
             >
-              Dismiss
+              {t('dismiss', lang)}
             </button>
           </div>
         )}
 
         {activeTab === 'analytics' ? (
-          <DashboardStats sets={sets} compact={false} />
+          <DashboardStats sets={sets} compact={false} lang={lang} />
         ) : (
           <>
             {/* Compact KPI Overview */}
-            <DashboardStats sets={sets} compact={true} />
+            <DashboardStats sets={sets} compact={true} lang={lang} />
 
-            {/* Search, Filter & Sort Toolbar */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-xs space-y-3">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="relative flex-1 min-w-[200px]">
+            {/* Search, 1-Tap Quick Filter Pills, & Sort Toolbar */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-3 sm:p-3.5 shadow-xs space-y-2.5">
+              {/* Row 1: Search + More Filters + Sort */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[160px]">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search set #, name, theme, store, notes..."
-                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                    placeholder={t('searchPlaceholder', lang)}
+                    className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D01012]"
                   />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setShowFilters((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                    showFilters || activeFilterCount > 0
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
+                    showFilters || activeDropdownCount > 0
                       ? 'bg-slate-900 text-white border-slate-900'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setHideArchived((v) => !v)}
-                  className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                    hideArchived
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                  }`}
-                  title="Hide Sold and Gifted / Lost sets from inventory list"
-                >
-                  {hideArchived ? 'Hiding Sold/Lost' : 'Hide Sold/Lost'}
+                  <span>
+                    {t('filters', lang)}
+                    {activeDropdownCount > 0 ? ` (${activeDropdownCount})` : ''}
+                  </span>
                 </button>
 
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortField)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#D01012]"
                 >
-                  <option value="purchase_date_desc">Newest Purchased</option>
-                  <option value="purchase_date_asc">Oldest Purchased</option>
-                  <option value="purchase_price_desc">Highest Price Paid</option>
-                  <option value="market_price_desc">Highest Market Value</option>
-                  <option value="roi_desc">Best ROI %</option>
-                  <option value="pieces_desc">Most Pieces</option>
-                  <option value="set_number_asc">Set Number (A–Z)</option>
+                  <option value="purchase_date_desc">{t('sortDateDesc', lang)}</option>
+                  <option value="purchase_date_asc">{t('sortDateAsc', lang)}</option>
+                  <option value="purchase_price_desc">{t('sortPaidDesc', lang)}</option>
+                  <option value="market_price_desc">{t('sortMarketDesc', lang)}</option>
+                  <option value="roi_desc">{t('sortRoiDesc', lang)}</option>
+                  <option value="pieces_desc">{t('sortPiecesDesc', lang)}</option>
+                  <option value="set_number_asc">{t('sortSetAsc', lang)}</option>
                 </select>
 
                 {/* Grid / Table Toggle (Desktop) */}
@@ -509,55 +620,103 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Expandable Filter Controls */}
+              {/* Row 2: Always-visible 1-Tap Quick Filter Pills (Horizontally scrollable on mobile) */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-0.5 px-0.5">
+                <button
+                  type="button"
+                  onClick={() => selectQuickPill('ALL')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                    quickPill === 'ALL' && conditionFilter === 'ALL'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {t('allQuick', lang)} ({quickCounts.ALL})
+                </button>
+
+                {quickCounts.FREE_GWP > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => selectQuickPill('FREE_GWP')}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                      quickPill === 'FREE_GWP'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                    }`}
+                  >
+                    <Gift className="w-3 h-3" />
+                    {t('gwpQuick', lang)} ({quickCounts.FREE_GWP})
+                  </button>
+                )}
+
+                {visibleQuickConditions.map((cond) => {
+                  const count = quickCounts[cond] ?? 0;
+                  if (count === 0 && quickPill !== cond) return null;
+                  const active = quickPill === cond;
+                  return (
+                    <button
+                      key={cond}
+                      type="button"
+                      onClick={() => selectQuickPill(cond)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                        active
+                          ? 'bg-[#D01012] text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {labelCondition(cond, lang)} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Secondary Filter Chips (Store / Theme / Category) */}
+              {(storeFilter !== 'ALL' || themeFilter !== 'ALL' || categoryFilter !== 'ALL') && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {storeFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => setStoreFilter('ALL')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-medium"
+                    >
+                      {t('store', lang)}: {storeFilter} <X className="w-3 h-3" />
+                    </button>
+                  )}
+                  {themeFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => setThemeFilter('ALL')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-medium"
+                    >
+                      {t('theme', lang)}: {themeFilter} <X className="w-3 h-3" />
+                    </button>
+                  )}
+                  {categoryFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => setCategoryFilter('ALL')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-medium"
+                    >
+                      {t('category', lang)}: {labelCategory(categoryFilter, lang)}{' '}
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Expandable Deep Filter Controls (Store, Theme, Category, Hide Archived) */}
               {showFilters && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2.5 border-t border-slate-100">
                   <div>
                     <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      Category
-                    </label>
-                    <select
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value as LegoCategory | 'ALL')}
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                    >
-                      <option value="ALL">All Categories</option>
-                      {CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      Condition
-                    </label>
-                    <select
-                      value={conditionFilter}
-                      onChange={(e) => setConditionFilter(e.target.value as LegoCondition | 'ALL')}
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                    >
-                      <option value="ALL">All Conditions</option>
-                      {CONDITIONS.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      Store
+                      {t('store', lang)}
                     </label>
                     <select
                       value={storeFilter}
                       onChange={(e) => setStoreFilter(e.target.value)}
                       className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
                     >
-                      <option value="ALL">All Stores</option>
+                      <option value="ALL">{t('allStores', lang)}</option>
                       {uniqueStores.map((st) => (
                         <option key={st} value={st}>
                           {st}
@@ -568,20 +727,52 @@ export default function App() {
 
                   <div>
                     <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      Theme
+                      {t('theme', lang)}
                     </label>
                     <select
                       value={themeFilter}
                       onChange={(e) => setThemeFilter(e.target.value)}
                       className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
                     >
-                      <option value="ALL">All Themes</option>
+                      <option value="ALL">{t('allThemes', lang)}</option>
                       {uniqueThemes.map((th) => (
                         <option key={th} value={th}>
                           {th}
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      {t('category', lang)}
+                    </label>
+                    <select
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value as LegoCategory | 'ALL')}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                    >
+                      <option value="ALL">{t('allCategories', lang)}</option>
+                      {CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {labelCategory(cat, lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={() => setHideArchived((v) => !v)}
+                      className={`w-full px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                        hideArchived
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {hideArchived ? t('hidingArchived', lang) : t('hideArchived', lang)}
+                    </button>
                   </div>
                 </div>
               )}
@@ -590,19 +781,15 @@ export default function App() {
             {/* Inventory Listing */}
             {loading ? (
               <div className="py-16 text-center text-sm text-slate-500">
-                Loading your LEGO collection...
+                {t('loadingCollection', lang)}
               </div>
             ) : filteredSets.length === 0 ? (
               <div className="bg-white rounded-2xl border border-dashed border-slate-300 py-14 px-6 text-center space-y-3">
                 <p className="text-base font-semibold text-slate-800">
-                  {sets.length === 0
-                    ? 'Your BrickVault is empty'
-                    : 'No LEGO sets match your current filters'}
+                  {sets.length === 0 ? t('vaultEmpty', lang) : t('noMatches', lang)}
                 </p>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  {sets.length === 0
-                    ? 'Click "Add Set" to record your first LEGO purchase with price, store, and market tracking.'
-                    : 'Try clearing your search or filter selections.'}
+                  {sets.length === 0 ? t('vaultEmptyDesc', lang) : t('noMatchesDesc', lang)}
                 </p>
                 {sets.length === 0 ? (
                   <button
@@ -611,32 +798,32 @@ export default function App() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D01012] text-white text-xs font-semibold hover:bg-[#b50e10]"
                   >
                     <Plus className="w-4 h-4" />
-                    Add Your First Set
+                    {t('addFirstSet', lang)}
                   </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearch('');
-                      setConditionFilter('ALL');
-                      setCategoryFilter('ALL');
-                      setStoreFilter('ALL');
-                      setThemeFilter('ALL');
-                    }}
+                    onClick={resetAllFilters}
                     className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
                   >
-                    Reset Filters
+                    {t('resetFilters', lang)}
                   </button>
                 )}
               </div>
             ) : viewMode === 'table' ? (
-              <SetTable sets={filteredSets} onEdit={openEditModal} onDelete={handleDeleteSet} />
+              <SetTable
+                sets={filteredSets}
+                lang={lang}
+                onEdit={openEditModal}
+                onDelete={handleDeleteSet}
+              />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {filteredSets.map((set) => (
                   <SetCard
                     key={set.id}
                     set={set}
+                    lang={lang}
                     onEdit={openEditModal}
                     onDelete={handleDeleteSet}
                     onQuickPriceUpdate={handleQuickPriceUpdate}
@@ -648,7 +835,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (PWA feel) */}
+      {/* Mobile Bottom Navigation Bar (Clean, compact, non-obstructive) */}
       <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-6 pt-2 pb-safe flex items-center justify-around">
         <button
           type="button"
@@ -658,16 +845,17 @@ export default function App() {
           }`}
         >
           <LayoutGrid className="w-5 h-5" />
-          <span>Collection</span>
+          <span>{t('collection', lang)}</span>
         </button>
 
         <button
           type="button"
           onClick={openAddModal}
-          className="flex items-center justify-center w-12 h-12 -mt-6 rounded-2xl bg-[#D01012] text-white shadow-lg shadow-red-600/30 active:scale-95 transition-transform"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#D01012] text-white text-xs font-bold shadow-md shadow-red-600/25 active:scale-95 transition-transform"
           aria-label="Add LEGO Set"
         >
-          <Plus className="w-6 h-6" />
+          <Plus className="w-4 h-4" />
+          <span>{t('addSet', lang)}</span>
         </button>
 
         <button
@@ -678,7 +866,7 @@ export default function App() {
           }`}
         >
           <BarChart3 className="w-5 h-5" />
-          <span>Analytics</span>
+          <span>{t('analytics', lang)}</span>
         </button>
       </nav>
 
@@ -686,6 +874,7 @@ export default function App() {
       {formOpen && (
         <SetFormModal
           initialSet={editingSet}
+          lang={lang}
           onClose={() => setFormOpen(false)}
           onSave={handleSaveSet}
           onDelete={handleDeleteSet}
@@ -696,6 +885,7 @@ export default function App() {
       {importOpen && (
         <BatchImportModal
           existingSets={sets}
+          lang={lang}
           onClose={() => setImportOpen(false)}
           onImport={handleBatchImport}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -705,6 +895,7 @@ export default function App() {
       {settingsOpen && (
         <SettingsModal
           sets={sets}
+          lang={lang}
           storageMode={storageMode}
           userEmail={userEmail}
           onClose={() => setSettingsOpen(false)}
