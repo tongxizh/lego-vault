@@ -116,9 +116,18 @@ function GalleryTile({
           </h3>
           <p className="text-[10px] text-slate-400 truncate mt-0.5">
             {set.theme}
+            {set.release_year ? ` · ${set.release_year}` : ''}
             {set.pieces ? ` · ${set.pieces.toLocaleString()} pcs` : ''}
           </p>
         </div>
+
+        {(set.market_price_new != null || set.market_price_used != null) &&
+          set.condition !== 'Sold' && (
+            <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500 bg-slate-50 rounded-md px-1.5 py-0.5">
+              <span>N: {formatUSD(set.market_price_new)}</span>
+              <span>U: {formatUSD(set.market_price_used)}</span>
+            </div>
+          )}
 
         <div className="flex items-baseline justify-between gap-1 pt-1 border-t border-slate-100">
           <span className="text-xs font-bold text-slate-900">

@@ -1045,6 +1045,7 @@ export default function App() {
               <SetTable
                 sets={filteredSets}
                 lang={lang}
+                externalSortKey={sortBy}
                 onEdit={openEditModal}
                 onDelete={handleDeleteSet}
                 onToggleWatch={handleToggleWatch}

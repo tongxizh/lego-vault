@@ -70,15 +70,24 @@ export function SetCard({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow flex flex-col overflow-hidden">
-      {/* Top Thumbnail + Badges */}
-      <div className="relative h-44 bg-slate-100/80 flex items-center justify-center p-4 border-b border-slate-100">
+      {/* Top Thumbnail + Badges (click image to open full set details) */}
+      <div
+        onClick={() => onEdit(set)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') onEdit(set);
+        }}
+        title={lang === 'zh' ? '点击查看或编辑套装详情' : 'Click to view or edit set details'}
+        className="relative h-44 bg-slate-100/80 flex items-center justify-center p-4 border-b border-slate-100 cursor-pointer group/img"
+      >
         {set.image_url && !imgError ? (
           <img
             src={set.image_url}
             alt={set.name}
             loading="lazy"
             onError={() => setImgError(true)}
-            className="max-h-full max-w-full object-contain drop-shadow-xs"
+            className="max-h-full max-w-full object-contain drop-shadow-xs group-hover/img:scale-[1.03] transition-transform"
           />
         ) : (
           <div className="flex flex-col items-center justify-center text-slate-400">
@@ -127,7 +136,12 @@ export function SetCard({
       <div className="p-4 flex-1 flex flex-col gap-3">
         <div>
           <div className="flex items-start justify-between gap-1.5">
-            <h3 className="font-semibold text-slate-900 leading-snug line-clamp-2">{set.name}</h3>
+            <h3
+              onClick={() => onEdit(set)}
+              className="font-semibold text-slate-900 leading-snug line-clamp-2 cursor-pointer hover:text-[#D01012] transition-colors"
+            >
+              {set.name}
+            </h3>
             <div className="flex items-center gap-0.5 shrink-0">
               {confirmDelete ? (
                 <div className="flex items-center gap-1">
@@ -307,6 +321,34 @@ export function SetCard({
             )}
           </div>
         </div>
+
+        {/* Dual New / Used Market Breakdown Strip (when both prices exist or set is watched) */}
+        {set.condition !== 'Sold' &&
+          (set.market_price_new != null || set.market_price_used != null) && (
+            <div className="flex items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-50/80 border border-slate-100">
+              <span
+                className={
+                  set.condition === 'Sealed (MISB)' || set.condition === 'Wishlist'
+                    ? 'font-semibold text-slate-800'
+                    : 'text-slate-500'
+                }
+              >
+                {lang === 'zh' ? '全新未拆' : 'New'}:{' '}
+                <strong className="font-semibold">{formatUSD(set.market_price_new)}</strong>
+              </span>
+              <span className="text-slate-300">|</span>
+              <span
+                className={
+                  set.condition !== 'Sealed (MISB)' && set.condition !== 'Wishlist'
+                    ? 'font-semibold text-slate-800'
+                    : 'text-slate-500'
+                }
+              >
+                {lang === 'zh' ? '二手已拼' : 'Built/Used'}:{' '}
+                <strong className="font-semibold">{formatUSD(set.market_price_used)}</strong>
+              </span>
+            </div>
+          )}
 
         {/* Store, Date & Location Metadata */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
