@@ -29,7 +29,7 @@ import {
   parseQuickBulkLines,
   type ParsedImportRow,
 } from '../lib/orderParser';
-import { getRebrickableApiKey, lookupSetOnRebrickable } from '../lib/rebrickable';
+import { lookupSetOnRebrickable } from '../lib/rebrickable';
 
 type ImportTab = 'order' | 'quick' | 'csv';
 
@@ -181,24 +181,22 @@ export function BatchImportModal({
     }
   }
 
-  async function handleAutoFillAll() {
-    if (!getRebrickableApiKey()) {
-      setStatusMsg({
-        type: 'info',
-        text: 'Add your free Rebrickable API Key in Settings to batch Auto-Fill names, images & piece counts.',
-      });
-      return;
+  async function enrichRowsList(sourceRows: ParsedImportRow[]): Promise<{
+    nextRows: ParsedImportRow[];
+    successCount: number;
+    missingKey: boolean;
+  }> {
+    const targets = sourceRows.filter((r) => r._selected && !r._enriched);
+    if (targets.length === 0) {
+      return { nextRows: sourceRows, successCount: 0, missingKey: false };
     }
-
-    const targets = rows.filter((r) => r._selected && !r._enriched);
-    if (targets.length === 0) return;
 
     setEnriching(true);
     setEnrichProgress({ done: 0, total: targets.length });
-    setStatusMsg(null);
 
     let successCount = 0;
-    const updated = [...rows];
+    let missingKey = false;
+    const updated = [...sourceRows];
 
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i];
@@ -219,25 +217,46 @@ export function BatchImportModal({
           };
           successCount++;
         } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Not found';
+          if (msg === 'NO_API_KEY') {
+            missingKey = true;
+            break;
+          }
           updated[idx] = {
             ...updated[idx],
-            _enrichError: err instanceof Error ? err.message : 'Not found',
+            _enrichError: msg,
           };
         }
         setRows([...updated]);
       }
       setEnrichProgress({ done: i + 1, total: targets.length });
-      // Gentle pause to respect Rebrickable free rate limits
       if (i < targets.length - 1) {
-        await new Promise((res) => setTimeout(res, 200));
+        await new Promise((res) => setTimeout(res, 180));
       }
     }
 
     setEnriching(false);
-    setStatusMsg({
-      type: 'success',
-      text: `Auto-Filled ${successCount} of ${targets.length} set(s) from Rebrickable!`,
-    });
+    setEnrichProgress(null);
+    return { nextRows: updated, successCount, missingKey };
+  }
+
+  async function handleAutoFillAll() {
+    setStatusMsg(null);
+    const targets = rows.filter((r) => r._selected && !r._enriched);
+    if (targets.length === 0) return;
+
+    const { successCount, missingKey } = await enrichRowsList(rows);
+    if (missingKey) {
+      setStatusMsg({
+        type: 'info',
+        text: 'Add your free Rebrickable API Key in Settings (or REBRICKABLE_API_KEY in Vercel) to enable Auto-Fill.',
+      });
+    } else {
+      setStatusMsg({
+        type: 'success',
+        text: `Auto-Filled ${successCount} of ${targets.length} set(s) from Rebrickable!`,
+      });
+    }
   }
 
   function updateRow(rowId: string, patch: Partial<ParsedImportRow>) {
@@ -258,11 +277,20 @@ export function BatchImportModal({
   const selectedCount = rows.filter((r) => r._selected).length;
 
   async function handleConfirmImport() {
-    const selected = rows.filter((r) => r._selected);
-    if (selected.length === 0) return;
+    const hasSelected = rows.some((r) => r._selected);
+    if (!hasSelected) return;
     setImporting(true);
     setStatusMsg(null);
     try {
+      // Automatically enrich any selected rows that haven't been Auto-Filled yet
+      let finalRows = rows;
+      const needsEnrich = rows.some((r) => r._selected && !r._enriched && !r.image_url);
+      if (needsEnrich) {
+        const res = await enrichRowsList(rows);
+        finalRows = res.nextRows;
+      }
+
+      const selected = finalRows.filter((r) => r._selected);
       const cleanInputs: LegoSetInput[] = selected.map(
         ({ _rowId: _1, _selected: _2, _enriched: _3, _enrichError: _4, ...rest }) => rest
       );

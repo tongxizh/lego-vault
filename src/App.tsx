@@ -5,10 +5,12 @@ import {
   Database,
   LayoutGrid,
   List,
+  Loader2,
   Plus,
   Search,
   Settings,
   SlidersHorizontal,
+  Sparkles,
   Upload,
 } from 'lucide-react';
 import {
@@ -32,6 +34,7 @@ import {
   saveSet,
 } from './lib/storage';
 import { supabase } from './lib/supabase';
+import { lookupSetOnRebrickable } from './lib/rebrickable';
 import { calcRoi } from './lib/format';
 import { DashboardStats } from './components/DashboardStats';
 import { SetCard } from './components/SetCard';
@@ -70,6 +73,13 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
+  // One-click batch backfill for sets missing box art / pieces
+  const [backfilling, setBackfilling] = useState(false);
+  const [backfillProgress, setBackfillProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
+  const [backfillMsg, setBackfillMsg] = useState<string | null>(null);
+
   async function refreshData() {
     setLoading(true);
     setError(null);
@@ -102,6 +112,11 @@ export default function App() {
 
   const uniqueThemes = useMemo(
     () => Array.from(new Set(sets.map((s) => s.theme).filter(Boolean))).sort(),
+    [sets]
+  );
+
+  const missingMetaSets = useMemo(
+    () => sets.filter((s) => !s.image_url || s.pieces == null || s.theme === 'Other'),
     [sets]
   );
 
@@ -187,6 +202,54 @@ export default function App() {
   async function handleBatchImport(rows: LegoSetInput[]) {
     await bulkInsertSets(rows);
     await refreshData();
+  }
+
+  async function handleAutoFillMissing() {
+    if (missingMetaSets.length === 0 || backfilling) return;
+    setBackfilling(true);
+    setBackfillMsg(null);
+    setBackfillProgress({ done: 0, total: missingMetaSets.length });
+
+    let filled = 0;
+    let missingKey = false;
+
+    for (let i = 0; i < missingMetaSets.length; i++) {
+      const s = missingMetaSets[i];
+      try {
+        const info = await lookupSetOnRebrickable(s.set_number);
+        await saveSet({
+          ...s,
+          name: s.name.startsWith('LEGO Set #') && info.name ? info.name : s.name,
+          theme: s.theme === 'Other' && info.theme ? info.theme : s.theme,
+          release_year: s.release_year ?? info.release_year,
+          pieces: s.pieces ?? info.pieces,
+          image_url: s.image_url || info.image_url,
+        });
+        filled++;
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NO_API_KEY') {
+          missingKey = true;
+          break;
+        }
+      }
+      setBackfillProgress({ done: i + 1, total: missingMetaSets.length });
+      if (i < missingMetaSets.length - 1) {
+        await new Promise((res) => setTimeout(res, 180));
+      }
+    }
+
+    setBackfilling(false);
+    setBackfillProgress(null);
+    await refreshData();
+
+    if (missingKey) {
+      setBackfillMsg(
+        'No Rebrickable API Key found. Add REBRICKABLE_API_KEY in Vercel (permanent) or Settings.'
+      );
+      setSettingsOpen(true);
+    } else {
+      setBackfillMsg(`Auto-Filled ${filled} of ${missingMetaSets.length} set(s) with box art & details!`);
+    }
   }
 
   function openAddModal() {
@@ -317,6 +380,46 @@ export default function App() {
         {error && (
           <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl px-4 py-3 text-xs">
             {error}
+          </div>
+        )}
+
+        {/* One-Click Auto-Fill Missing Box Art / Pieces Banner */}
+        {!demoBanner && !loading && missingMetaSets.length > 0 && (
+          <div className="bg-sky-50 border border-sky-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900">
+            <span>
+              <strong>{missingMetaSets.length} set(s)</strong> are missing box art, theme, or piece
+              count.
+            </span>
+            <button
+              type="button"
+              disabled={backfilling}
+              onClick={handleAutoFillMissing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-60 shrink-0"
+            >
+              {backfilling ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FFD500]" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-[#FFD500]" />
+              )}
+              <span>
+                {backfilling && backfillProgress
+                  ? `Auto-Filling ${backfillProgress.done}/${backfillProgress.total}...`
+                  : 'Auto-Fill Missing Info'}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {backfillMsg && (
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <span>{backfillMsg}</span>
+            <button
+              type="button"
+              onClick={() => setBackfillMsg(null)}
+              className="text-emerald-700 hover:underline font-semibold"
+            >
+              Dismiss
+            </button>
           </div>
         )}
 

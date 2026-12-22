@@ -19,18 +19,40 @@ export function setRebrickableApiKey(key: string): void {
 }
 
 /**
- * Fetches official LEGO set metadata (name, pieces, year, theme, box art)
- * using the free Rebrickable v3 API.
+ * Fetches official LEGO set metadata (name, pieces, year, theme, box art).
+ * 1. First tries the secure Vercel Serverless proxy (/api/rebrickable) so the key
+ *    lives safely on the server and is never lost when mobile Safari clears storage.
+ * 2. Falls back to the browser-saved key (Settings) or VITE_REBRICKABLE_API_KEY.
  */
 export async function lookupSetOnRebrickable(rawSetNumber: string): Promise<RebrickableLookupResult> {
-  const apiKey = getRebrickableApiKey();
-  if (!apiKey) {
-    throw new Error('NO_API_KEY');
-  }
-
   const { base, catalog } = normalizeSetNumber(rawSetNumber);
   if (!base) {
     throw new Error('Please enter a valid LEGO set number (e.g., 10316).');
+  }
+
+  // 1. Try server-side proxy first (works automatically on Vercel when REBRICKABLE_API_KEY is set)
+  try {
+    const proxyRes = await fetch(`/api/rebrickable?set=${encodeURIComponent(catalog)}`);
+    const contentType = proxyRes.headers.get('content-type') || '';
+    if (proxyRes.ok && contentType.includes('application/json')) {
+      return (await proxyRes.json()) as RebrickableLookupResult;
+    }
+    // If the proxy explicitly says set was not found (404 JSON), surface that directly
+    if (proxyRes.status === 404 && contentType.includes('application/json')) {
+      const errBody = (await proxyRes.json()) as { error?: string };
+      if (errBody.error) throw new Error(errBody.error);
+    }
+    // Otherwise (501 NOT_CONFIGURED, local Vite dev HTML 404, etc.) fall back to client key
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('was not found on Rebrickable')) {
+      throw err;
+    }
+  }
+
+  // 2. Client-side fallback using key from Settings or .env.local
+  const apiKey = getRebrickableApiKey();
+  if (!apiKey) {
+    throw new Error('NO_API_KEY');
   }
 
   // Pass API key via query parameter (no custom headers) to avoid browser CORS preflight blocks

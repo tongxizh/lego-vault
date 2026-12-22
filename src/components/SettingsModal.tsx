@@ -234,8 +234,12 @@ export function SettingsModal({
               </a>
             </div>
             <p className="text-xs text-slate-500">
-              Enables 1-click Auto-Fill of official set name, pieces, theme, year, and box art by
-              entering only the LEGO set number.
+              Enables 1-click Auto-Fill of official set name, pieces, theme, year, and box art.
+              <span className="block mt-1 text-slate-400">
+                Tip: Add <code className="px-1 bg-slate-100 rounded text-slate-600">REBRICKABLE_API_KEY</code> in
+                Vercel Environment Variables so it works permanently on phone & desktop without
+                re-entering.
+              </span>
             </p>
             <form onSubmit={handleSaveApiKey} className="flex gap-2">
               <input
