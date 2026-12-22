@@ -13,9 +13,11 @@ import {
 } from '../types';
 import { getMarketPriceLinks } from '../lib/marketLinks';
 import { lookupSetOnRebrickable } from '../lib/rebrickable';
+import { labelCategory, labelCondition, t, type Lang } from '../lib/i18n';
 
 interface SetFormModalProps {
   initialSet: LegoSet | null;
+  lang: Lang;
   onClose: () => void;
   onSave: (input: LegoSetInput) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
@@ -24,6 +26,7 @@ interface SetFormModalProps {
 
 export function SetFormModal({
   initialSet,
+  lang,
   onClose,
   onSave,
   onDelete,
@@ -44,6 +47,9 @@ export function SetFormModal({
   const [imageUrl, setImageUrl] = useState(initialSet?.image_url ?? '');
 
   const [purchaseDate, setPurchaseDate] = useState(initialSet?.purchase_date ?? today);
+  const [dateNotSure, setDateNotSure] = useState(
+    initialSet ? initialSet.purchase_date === null || initialSet.purchase_date === '' : false
+  );
   const [purchasePrice, setPurchasePrice] = useState(
     initialSet ? String(initialSet.purchase_price) : ''
   );
@@ -103,7 +109,16 @@ export function SetFormModal({
       const info = await lookupSetOnRebrickable(setNumber);
       setSetNumber(info.set_number);
       if (info.name) setName(info.name);
-      if (info.theme) setTheme(info.theme);
+      if (info.theme) {
+        setTheme(info.theme);
+        if (
+          info.theme.toLowerCase().includes('promotional') &&
+          (!purchasePrice.trim() || Number(purchasePrice) === 0)
+        ) {
+          setCategory('GWP');
+          setPurchasePrice('0');
+        }
+      }
       if (info.release_year) setReleaseYear(String(info.release_year));
       if (info.pieces) setPieces(String(info.pieces));
       if (info.image_url) setImageUrl(info.image_url);
@@ -155,7 +170,7 @@ export function SetFormModal({
       release_year: releaseYear.trim() ? Number(releaseYear) : null,
       pieces: pieces.trim() ? Number(pieces) : null,
       image_url: imageUrl.trim(),
-      purchase_date: purchaseDate || today,
+      purchase_date: dateNotSure ? null : purchaseDate || null,
       purchase_price: purchasePrice.trim() ? Number(purchasePrice) : 0,
       retail_price: retailPrice.trim() ? Number(retailPrice) : null,
       market_price: parsedMarket,
@@ -191,11 +206,11 @@ export function SetFormModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              {initialSet ? `Edit Set #${initialSet.set_number}` : 'Add New LEGO Set'}
+              {initialSet
+                ? `${t('editSetTitle', lang)} #${initialSet.set_number}`
+                : t('addNewSet', lang)}
             </h2>
-            <p className="text-xs text-slate-500">
-              Record purchase details in USD & check current market valuation
-            </p>
+            <p className="text-xs text-slate-500">{t('formSubtitle', lang)}</p>
           </div>
           <button
             type="button"
@@ -211,7 +226,7 @@ export function SetFormModal({
           {/* Spotlight Set # + Auto-Fill */}
           <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl p-3.5 space-y-2.5">
             <label className="block text-xs font-semibold text-amber-900">
-              LEGO Set Number *
+              {t('setNumberLabel', lang)}
             </label>
             <div className="flex gap-2">
               <input
@@ -233,7 +248,7 @@ export function SetFormModal({
                 ) : (
                   <Sparkles className="w-4 h-4 text-[#FFD500]" />
                 )}
-                <span>Auto-Fill</span>
+                <span>{t('autoFill', lang)}</span>
               </button>
             </div>
 
@@ -267,7 +282,9 @@ export function SetFormModal({
           {/* Basic Set Info */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Set Name *</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {t('setNameLabel', lang)}
+              </label>
               <input
                 type="text"
                 required
@@ -324,12 +341,12 @@ export function SetFormModal({
           {/* Purchase Ledger */}
           <div className="border-t border-slate-100 pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-              Purchase & Acquisition Details (USD)
+              {t('purchaseSection', lang)}
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Category *
+                  {t('category', lang)} *
                 </label>
                 <select
                   value={category}
@@ -347,28 +364,41 @@ export function SetFormModal({
                 >
                   {CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
-                      {cat}
+                      {labelCategory(cat, lang)}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Date Acquired *
-                </label>
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <label className="block text-xs font-medium text-slate-700">
+                    {t('dateAcquiredLabel', lang)}
+                  </label>
+                  <label className="inline-flex items-center gap-1 text-[11px] text-slate-500 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={dateNotSure}
+                      onChange={(e) => setDateNotSure(e.target.checked)}
+                      className="rounded border-slate-300 text-[#D01012]"
+                    />
+                    <span>{t('notSureDate', lang)}</span>
+                  </label>
+                </div>
                 <input
                   type="date"
-                  required
-                  value={purchaseDate}
+                  disabled={dateNotSure}
+                  required={!dateNotSure}
+                  value={dateNotSure ? '' : purchaseDate}
                   onChange={(e) => setPurchaseDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012] disabled:bg-slate-100 disabled:text-slate-400"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Price Paid ($){isFreeCategory(category) ? ' · Free = 0' : ' *'}
+                  {t('pricePaidLabel', lang)}
+                  {isFreeCategory(category) ? ' · 0' : ' *'}
                 </label>
                 <input
                   type="number"
@@ -428,7 +458,9 @@ export function SetFormModal({
               )}
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Condition</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t('condition', lang)}
+                </label>
                 <select
                   value={condition}
                   onChange={(e) => setCondition(e.target.value as LegoCondition)}
@@ -436,7 +468,7 @@ export function SetFormModal({
                 >
                   {CONDITIONS.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {labelCondition(c, lang)}
                     </option>
                   ))}
                 </select>
@@ -493,7 +525,7 @@ export function SetFormModal({
           <div className="border-t border-slate-100 pt-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Market Valuation (Optional)
+                {t('marketSection', lang)}
               </h3>
               {marketLinks.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
@@ -516,7 +548,7 @@ export function SetFormModal({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  New / Sealed Market ($)
+                  {t('newMarketLabel', lang)}
                 </label>
                 <input
                   type="number"
@@ -530,7 +562,7 @@ export function SetFormModal({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Used / Built Market ($)
+                  {t('usedMarketLabel', lang)}
                 </label>
                 <input
                   type="number"
@@ -544,7 +576,7 @@ export function SetFormModal({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Storage / Display Location
+                  {t('locationLabel', lang)}
                 </label>
                 <input
                   type="text"
@@ -555,10 +587,7 @@ export function SetFormModal({
                 />
               </div>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Sealed sets automatically use New Market ($); Built / In Progress sets automatically
-              use Used Market ($).
-            </p>
+            <p className="text-[11px] text-slate-400">{t('marketAutoHint', lang)}</p>
           </div>
 
           {/* Image & Notes */}
@@ -638,7 +667,11 @@ export function SetFormModal({
                 disabled={saving}
                 className="px-5 py-2 rounded-xl bg-[#D01012] hover:bg-[#b50e10] text-white text-sm font-semibold shadow-xs disabled:opacity-60"
               >
-                {saving ? 'Saving...' : initialSet ? 'Save Changes' : 'Add to Vault'}
+                {saving
+                  ? t('saving', lang)
+                  : initialSet
+                  ? t('saveChanges', lang)
+                  : t('addToVault', lang)}
               </button>
             </div>
           </div>

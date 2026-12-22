@@ -30,11 +30,13 @@ import {
   type ParsedImportRow,
 } from '../lib/orderParser';
 import { lookupSetOnRebrickable } from '../lib/rebrickable';
+import { labelCategory, labelCondition, t, type Lang } from '../lib/i18n';
 
 type ImportTab = 'order' | 'quick' | 'csv';
 
 interface BatchImportModalProps {
   existingSets: LegoSet[];
+  lang: Lang;
   onClose: () => void;
   onImport: (rows: LegoSetInput[]) => Promise<void>;
   onOpenSettings: () => void;
@@ -42,6 +44,7 @@ interface BatchImportModalProps {
 
 export function BatchImportModal({
   existingSets,
+  lang,
   onClose,
   onImport,
   onOpenSettings,
@@ -52,6 +55,7 @@ export function BatchImportModal({
   const [tab, setTab] = useState<ImportTab>('order');
   const [defaultStore, setDefaultStore] = useState<string>('LEGO.com');
   const [defaultDate, setDefaultDate] = useState<string>(today);
+  const [dateNotSure, setDateNotSure] = useState<boolean>(false);
   const [defaultCondition, setDefaultCondition] = useState<LegoCondition>('Sealed (MISB)');
 
   const [orderText, setOrderText] = useState('');
@@ -77,11 +81,14 @@ export function BatchImportModal({
       setOrderText(text);
       const { rows: parsed, detectedDate } = parseOrderText(
         text,
-        defaultDate,
+        dateNotSure ? null : defaultDate,
         defaultStore,
         defaultCondition
       );
-      if (detectedDate) setDefaultDate(detectedDate);
+      if (detectedDate) {
+        setDefaultDate(detectedDate);
+        setDateNotSure(false);
+      }
       if (parsed.length === 0) {
         setStatusMsg({
           type: 'error',
@@ -114,11 +121,14 @@ export function BatchImportModal({
     }
     const { rows: parsed, detectedDate } = parseOrderText(
       orderText,
-      defaultDate,
+      dateNotSure ? null : defaultDate,
       defaultStore,
       defaultCondition
     );
-    if (detectedDate) setDefaultDate(detectedDate);
+    if (detectedDate) {
+      setDefaultDate(detectedDate);
+      setDateNotSure(false);
+    }
     if (parsed.length === 0) {
       setStatusMsg({
         type: 'error',
@@ -140,7 +150,12 @@ export function BatchImportModal({
       setStatusMsg({ type: 'error', text: 'Enter at least one LEGO set number (one per line).' });
       return;
     }
-    const parsed = parseQuickBulkLines(quickText, defaultDate, defaultStore, defaultCondition);
+    const parsed = parseQuickBulkLines(
+      quickText,
+      dateNotSure ? null : defaultDate,
+      defaultStore,
+      defaultCondition
+    );
     if (parsed.length === 0) {
       setStatusMsg({
         type: 'error',
@@ -161,7 +176,12 @@ export function BatchImportModal({
     setStatusMsg(null);
     try {
       const text = await file.text();
-      const parsed = parseCsvImport(text, defaultDate, defaultStore, defaultCondition);
+      const parsed = parseCsvImport(
+        text,
+        dateNotSure ? null : defaultDate,
+        defaultStore,
+        defaultCondition
+      );
       if (parsed.length === 0) {
         setStatusMsg({ type: 'error', text: 'CSV file had no data rows.' });
       } else {
@@ -270,7 +290,16 @@ export function BatchImportModal({
   function applyDefaultDateToAll(newDate: string) {
     setDefaultDate(newDate);
     if (rows.length > 0) {
-      setRows((prev) => prev.map((r) => ({ ...r, purchase_date: newDate })));
+      setRows((prev) => prev.map((r) => ({ ...r, purchase_date: newDate || null })));
+    }
+  }
+
+  function toggleDateNotSure(checked: boolean) {
+    setDateNotSure(checked);
+    if (rows.length > 0) {
+      setRows((prev) =>
+        prev.map((r) => ({ ...r, purchase_date: checked ? null : defaultDate || today }))
+      );
     }
   }
 
@@ -312,10 +341,8 @@ export function BatchImportModal({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Smart Batch Import</h2>
-            <p className="text-xs text-slate-500">
-              Import LEGO.com orders (PDF / Copy-Paste), quick set-number lists, or CSV spreadsheets
-            </p>
+            <h2 className="text-lg font-bold text-slate-900">{t('batchImportTitle', lang)}</h2>
+            <p className="text-xs text-slate-500">{t('batchImportSub', lang)}</p>
           </div>
           <button
             type="button"
@@ -341,7 +368,7 @@ export function BatchImportModal({
               }`}
             >
               <FileText className="w-3.5 h-3.5 text-[#D01012]" />
-              <span>LEGO.com Order / PDF</span>
+              <span>{t('tabOrder', lang)}</span>
             </button>
             <button
               type="button"
@@ -354,7 +381,7 @@ export function BatchImportModal({
               }`}
             >
               <ClipboardList className="w-3.5 h-3.5 text-amber-600" />
-              <span>Quick List (No Receipt)</span>
+              <span>{t('tabQuick', lang)}</span>
             </button>
             <button
               type="button"
@@ -367,7 +394,7 @@ export function BatchImportModal({
               }`}
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span>CSV Upload</span>
+              <span>{t('tabCsv', lang)}</span>
             </button>
           </div>
 
@@ -375,7 +402,7 @@ export function BatchImportModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 border border-slate-200/80 rounded-xl p-3">
             <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Default Store
+                {t('defaultStore', lang)}
               </label>
               <select
                 value={defaultStore}
@@ -390,19 +417,31 @@ export function BatchImportModal({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Order / Purchase Date
-              </label>
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <label className="block text-[11px] font-medium text-slate-500">
+                  {t('defaultDate', lang)}
+                </label>
+                <label className="inline-flex items-center gap-1 text-[11px] text-slate-500 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={dateNotSure}
+                    onChange={(e) => toggleDateNotSure(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  <span>{t('notSureDate', lang)}</span>
+                </label>
+              </div>
               <input
                 type="date"
-                value={defaultDate}
+                disabled={dateNotSure}
+                value={dateNotSure ? '' : defaultDate}
                 onChange={(e) => applyDefaultDateToAll(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs disabled:bg-slate-100 disabled:text-slate-400"
               />
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Default Condition
+                {t('defaultCondition', lang)}
               </label>
               <select
                 value={defaultCondition}
@@ -411,7 +450,7 @@ export function BatchImportModal({
               >
                 {CONDITIONS.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {labelCondition(c, lang)}
                   </option>
                 ))}
               </select>
@@ -688,7 +727,7 @@ export function BatchImportModal({
                             >
                               {CATEGORIES.map((c) => (
                                 <option key={c} value={c}>
-                                  {c}
+                                  {labelCategory(c, lang)}
                                 </option>
                               ))}
                             </select>
@@ -718,9 +757,11 @@ export function BatchImportModal({
                           <td className="p-2">
                             <input
                               type="date"
-                              value={row.purchase_date}
+                              value={row.purchase_date ?? ''}
                               onChange={(e) =>
-                                updateRow(row._rowId, { purchase_date: e.target.value })
+                                updateRow(row._rowId, {
+                                  purchase_date: e.target.value || null,
+                                })
                               }
                               className="px-1.5 py-1 border border-slate-200 rounded text-[11px]"
                             />
@@ -737,7 +778,7 @@ export function BatchImportModal({
                             >
                               {CONDITIONS.map((c) => (
                                 <option key={c} value={c}>
-                                  {c}
+                                  {labelCondition(c, lang)}
                                 </option>
                               ))}
                             </select>
@@ -796,7 +837,12 @@ export function BatchImportModal({
               onClick={handleConfirmImport}
               className="px-5 py-2 rounded-xl bg-[#D01012] hover:bg-[#b50e10] text-white text-xs font-semibold shadow-xs disabled:opacity-50"
             >
-              {importing ? 'Importing...' : `Import ${selectedCount} Set(s)`}
+              {importing
+                ? t('importing', lang)
+                : `${t('importSelectedPrefix', lang)} ${selectedCount} ${t(
+                    'importSelectedSuffix',
+                    lang
+                  )}`}
             </button>
           </div>
         </div>

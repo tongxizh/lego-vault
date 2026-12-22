@@ -149,12 +149,12 @@ function cleanSetName(raw: string): string {
  */
 export function parseOrderText(
   rawText: string,
-  fallbackDate: string,
+  fallbackDate: string | null,
   defaultStore = 'LEGO.com',
   defaultCondition: LegoCondition = 'Sealed (MISB)'
 ): { rows: ParsedImportRow[]; detectedDate: string | null } {
   const detectedDate = tryDetectOrderDate(rawText);
-  const purchaseDate = detectedDate || fallbackDate;
+  const purchaseDate = detectedDate || fallbackDate || null;
 
   const lines = rawText
     .split(/\r?\n/)
@@ -347,7 +347,7 @@ function matchCategoryToken(token: string): LegoCategory | null {
  */
 export function parseQuickBulkLines(
   rawText: string,
-  defaultDate: string,
+  defaultDate: string | null,
   defaultStore: string,
   defaultCondition: LegoCondition
 ): ParsedImportRow[] {
@@ -373,7 +373,7 @@ export function parseQuickBulkLines(
 
     let purchasePrice = 0;
     let hasExplicitPrice = false;
-    let purchaseDate = defaultDate;
+    let purchaseDate: string | null = defaultDate;
     let store = defaultStore;
     let condition: LegoCondition = defaultCondition;
     let category: LegoCategory = 'Purchase';
@@ -506,7 +506,7 @@ function parseOptionalNumber(raw: string | undefined): number | null {
 
 export function parseCsvImport(
   rawCsv: string,
-  defaultDate: string,
+  defaultDate: string | null,
   defaultStore = 'Other',
   defaultCondition: LegoCondition = 'Sealed (MISB)'
 ): ParsedImportRow[] {
@@ -551,7 +551,7 @@ export function parseCsvImport(
     const rawCond = iCond >= 0 ? cols[iCond] : '';
     const condition = matchConditionToken(rawCond) ?? defaultCondition;
     const rawDate = iDate >= 0 ? cols[iDate] : '';
-    const purchaseDate = tryDetectOrderDate(rawDate) || defaultDate;
+    const purchaseDate = tryDetectOrderDate(rawDate) || defaultDate || null;
 
     rows.push({
       _rowId: makeRowId(),

@@ -9,14 +9,16 @@ import {
   getConditionBadgeClass,
 } from '../lib/format';
 import { getMarketPriceLinks } from '../lib/marketLinks';
+import { labelCategory, labelCondition, t, type Lang } from '../lib/i18n';
 
 interface SetTableProps {
   sets: LegoSet[];
+  lang: Lang;
   onEdit: (set: LegoSet) => void;
   onDelete: (id: string) => Promise<void>;
 }
 
-export function SetTable({ sets, onEdit, onDelete }: SetTableProps) {
+export function SetTable({ sets, lang, onEdit, onDelete }: SetTableProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
@@ -71,13 +73,17 @@ export function SetTable({ sets, onEdit, onDelete }: SetTableProps) {
                               ×{set.quantity}
                             </span>
                           )}
-                          {set.category && set.category !== 'Purchase' && (
+                          {((set.category && set.category !== 'Purchase') ||
+                            set.purchase_price === 0) && (
                             <span
                               className={`px-1.5 py-0.2 rounded-full border font-sans text-[10px] font-semibold ${getCategoryBadgeClass(
-                                set.category
+                                set.category !== 'Purchase' ? set.category : 'GWP'
                               )}`}
                             >
-                              {set.category}
+                              {labelCategory(
+                                set.category !== 'Purchase' ? set.category : 'GWP',
+                                lang
+                              )}
                             </span>
                           )}
                         </div>
@@ -91,12 +97,14 @@ export function SetTable({ sets, onEdit, onDelete }: SetTableProps) {
                         set.condition
                       )}`}
                     >
-                      {set.condition}
+                      {labelCondition(set.condition, lang)}
                     </span>
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap">
                     <div className="font-medium text-slate-800">{set.store}</div>
-                    <div className="text-[11px] text-slate-400">{set.purchase_date}</div>
+                    <div className="text-[11px] text-slate-400">
+                      {set.purchase_date || t('dateUnknown', lang)}
+                    </div>
                   </td>
                   <td className="py-3 px-3 text-right font-mono text-slate-600">
                     {formatInt(set.pieces)}

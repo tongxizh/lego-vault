@@ -23,7 +23,7 @@ export interface LegoSet {
   release_year: number | null;
   pieces: number | null;
   image_url: string;
-  purchase_date: string; // YYYY-MM-DD
+  purchase_date: string | null; // YYYY-MM-DD or null ("Not sure")
   purchase_price: number; // USD per unit
   retail_price: number | null; // MSRP USD per unit
   market_price: number | null; // General / fallback market price USD per unit
