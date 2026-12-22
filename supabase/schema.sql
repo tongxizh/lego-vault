@@ -23,6 +23,8 @@ create table if not exists public.lego_sets (
   purchase_price numeric(10, 2) not null default 0,
   retail_price numeric(10, 2),
   market_price numeric(10, 2),
+  market_price_new numeric(10, 2),
+  market_price_used numeric(10, 2),
   market_price_updated_at date,
   sold_price numeric(10, 2),
   sold_date date,

@@ -26,7 +26,9 @@ export interface LegoSet {
   purchase_date: string; // YYYY-MM-DD
   purchase_price: number; // USD per unit
   retail_price: number | null; // MSRP USD per unit
-  market_price: number | null; // Current estimated market price USD per unit
+  market_price: number | null; // General / fallback market price USD per unit
+  market_price_new: number | null; // Sealed / MISB market price USD per unit (e.g., BrickLink New)
+  market_price_used: number | null; // Used / Built market price USD per unit (e.g., BrickLink Used)
   market_price_updated_at: string | null; // ISO date string
   sold_price: number | null; // Actual sold price USD per unit (when condition === 'Sold')
   sold_date: string | null; // YYYY-MM-DD
@@ -124,4 +126,25 @@ export function isFreeCategory(category: LegoCategory | undefined): boolean {
 
 export function isActiveOwnedCondition(condition: LegoCondition): boolean {
   return condition !== 'Wishlist' && condition !== 'Sold' && condition !== 'Gifted / Lost';
+}
+
+/**
+ * Returns the condition-appropriate market price:
+ * - Sealed (MISB) / Wishlist -> prefers market_price_new, falls back to market_price / market_price_used
+ * - Built / In Progress / Disassembled -> prefers market_price_used, falls back to market_price / market_price_new
+ */
+export function getEffectiveMarketPrice(
+  set: Pick<LegoSet, 'condition' | 'market_price' | 'market_price_new' | 'market_price_used'>
+): { price: number | null; basis: 'New' | 'Used' | 'Est.' } {
+  const prefersNew = set.condition === 'Sealed (MISB)' || set.condition === 'Wishlist';
+  if (prefersNew) {
+    if (set.market_price_new != null) return { price: set.market_price_new, basis: 'New' };
+    if (set.market_price != null) return { price: set.market_price, basis: 'Est.' };
+    if (set.market_price_used != null) return { price: set.market_price_used, basis: 'Used' };
+    return { price: null, basis: 'New' };
+  }
+  if (set.market_price_used != null) return { price: set.market_price_used, basis: 'Used' };
+  if (set.market_price != null) return { price: set.market_price, basis: 'Est.' };
+  if (set.market_price_new != null) return { price: set.market_price_new, basis: 'New' };
+  return { price: null, basis: 'Used' };
 }

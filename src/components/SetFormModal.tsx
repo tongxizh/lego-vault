@@ -50,8 +50,19 @@ export function SetFormModal({
   const [retailPrice, setRetailPrice] = useState(
     initialSet?.retail_price != null ? String(initialSet.retail_price) : ''
   );
-  const [marketPrice, setMarketPrice] = useState(
-    initialSet?.market_price != null ? String(initialSet.market_price) : ''
+  const [marketPriceNew, setMarketPriceNew] = useState(
+    initialSet?.market_price_new != null
+      ? String(initialSet.market_price_new)
+      : initialSet?.condition === 'Sealed (MISB)' && initialSet.market_price != null
+      ? String(initialSet.market_price)
+      : ''
+  );
+  const [marketPriceUsed, setMarketPriceUsed] = useState(
+    initialSet?.market_price_used != null
+      ? String(initialSet.market_price_used)
+      : initialSet && initialSet.condition !== 'Sealed (MISB)' && initialSet.market_price != null
+      ? String(initialSet.market_price)
+      : ''
   );
   const [soldPrice, setSoldPrice] = useState(
     initialSet?.sold_price != null ? String(initialSet.sold_price) : ''
@@ -120,8 +131,16 @@ export function SetFormModal({
     if (!setNumber.trim() || !name.trim()) return;
     setSaving(true);
 
-    const parsedMarket = marketPrice.trim() !== '' ? Number(marketPrice) : null;
-    const marketChanged = parsedMarket !== initialSet?.market_price;
+    const parsedMarketNew = marketPriceNew.trim() !== '' ? Number(marketPriceNew) : null;
+    const parsedMarketUsed = marketPriceUsed.trim() !== '' ? Number(marketPriceUsed) : null;
+    const prefersNew = condition === 'Sealed (MISB)' || condition === 'Wishlist';
+    const parsedMarket = prefersNew
+      ? parsedMarketNew ?? parsedMarketUsed
+      : parsedMarketUsed ?? parsedMarketNew;
+    const marketChanged =
+      parsedMarketNew !== initialSet?.market_price_new ||
+      parsedMarketUsed !== initialSet?.market_price_used ||
+      parsedMarket !== initialSet?.market_price;
     const parsedSold = condition === 'Sold' && soldPrice.trim() !== '' ? Number(soldPrice) : null;
     const finalSoldDate = condition === 'Sold' ? soldDate || today : null;
 
@@ -140,6 +159,8 @@ export function SetFormModal({
       purchase_price: purchasePrice.trim() ? Number(purchasePrice) : 0,
       retail_price: retailPrice.trim() ? Number(retailPrice) : null,
       market_price: parsedMarket,
+      market_price_new: parsedMarketNew,
+      market_price_used: parsedMarketUsed,
       market_price_updated_at:
         parsedMarket != null
           ? marketChanged
@@ -492,18 +513,32 @@ export function SetFormModal({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Est. Market Price ($ / unit)
+                  New / Sealed Market ($)
                 </label>
                 <input
                   type="number"
                   step="0.01"
                   min="0"
-                  value={marketPrice}
-                  onChange={(e) => setMarketPrice(e.target.value)}
-                  placeholder="Check BrickLink / BrickEconomy above"
+                  value={marketPriceNew}
+                  onChange={(e) => setMarketPriceNew(e.target.value)}
+                  placeholder="BrickLink New avg"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Used / Built Market ($)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={marketPriceUsed}
+                  onChange={(e) => setMarketPriceUsed(e.target.value)}
+                  placeholder="BrickLink Used avg"
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D01012]"
                 />
               </div>
@@ -520,6 +555,10 @@ export function SetFormModal({
                 />
               </div>
             </div>
+            <p className="text-[11px] text-slate-400">
+              Sealed sets automatically use New Market ($); Built / In Progress sets automatically
+              use Used Market ($).
+            </p>
           </div>
 
           {/* Image & Notes */}

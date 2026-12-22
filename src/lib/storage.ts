@@ -1,9 +1,10 @@
-import type { LegoSet, LegoSetInput } from '../types';
+import { getEffectiveMarketPrice, type LegoSet, type LegoSetInput } from '../types';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 const STORAGE_KEY = 'brickvault_lego_sets_v1';
 const DEMO_FLAG_KEY = 'brickvault_is_demo_v1';
 let supabaseHasCategoryColumn: boolean | null = null;
+let supabaseHasDualPriceColumns: boolean | null = null;
 
 export const DEMO_SETS: LegoSet[] = [
   {
@@ -19,6 +20,8 @@ export const DEMO_SETS: LegoSet[] = [
     purchase_price: 449.99,
     retail_price: 499.99,
     market_price: 515.0,
+    market_price_new: 530.0,
+    market_price_used: 440.0,
     market_price_updated_at: '2026-12-01',
     sold_price: null,
     sold_date: null,
@@ -43,6 +46,8 @@ export const DEMO_SETS: LegoSet[] = [
     purchase_price: 739.99,
     retail_price: 849.99,
     market_price: 860.0,
+    market_price_new: 860.0,
+    market_price_used: 690.0,
     market_price_updated_at: '2026-12-01',
     sold_price: null,
     sold_date: null,
@@ -67,6 +72,8 @@ export const DEMO_SETS: LegoSet[] = [
     purchase_price: 39.99,
     retail_price: 49.99,
     market_price: 48.0,
+    market_price_new: 52.0,
+    market_price_used: 38.0,
     market_price_updated_at: '2026-11-15',
     sold_price: null,
     sold_date: null,
@@ -91,6 +98,8 @@ export const DEMO_SETS: LegoSet[] = [
     purchase_price: 379.0,
     retail_price: 449.99,
     market_price: 465.0,
+    market_price_new: 465.0,
+    market_price_used: 350.0,
     market_price_updated_at: '2026-12-01',
     sold_price: null,
     sold_date: null,
@@ -133,6 +142,8 @@ function readLocalSets(): LegoSet[] {
     return (parsed as Partial<LegoSet>[]).map((s) => ({
       ...(s as LegoSet),
       category: s.category || 'Purchase',
+      market_price_new: s.market_price_new ?? null,
+      market_price_used: s.market_price_used ?? null,
       sold_price: s.sold_price ?? null,
       sold_date: s.sold_date ?? null,
     }));
@@ -165,10 +176,13 @@ export async function loadSets(): Promise<{ sets: LegoSet[]; mode: 'supabase' | 
     const rows = (data ?? []) as Partial<LegoSet>[];
     if (rows.length > 0) {
       supabaseHasCategoryColumn = 'category' in rows[0];
+      supabaseHasDualPriceColumns = 'market_price_new' in rows[0];
     }
     const normalized: LegoSet[] = rows.map((s) => ({
       ...(s as LegoSet),
       category: s.category || 'Purchase',
+      market_price_new: s.market_price_new ?? null,
+      market_price_used: s.market_price_used ?? null,
       sold_price: s.sold_price ?? null,
       sold_date: s.sold_date ?? null,
     }));
@@ -178,26 +192,38 @@ export async function loadSets(): Promise<{ sets: LegoSet[]; mode: 'supabase' | 
   return { sets: readLocalSets(), mode: 'local' };
 }
 
+function buildSupabaseRow(input: LegoSetInput, userId: string, now: string): Record<string, unknown> {
+  const { sold_price, sold_date, category, market_price_new, market_price_used, ...baseFields } =
+    input;
+  const payload: Record<string, unknown> = {
+    ...baseFields,
+    user_id: userId,
+    updated_at: now,
+  };
+  if (input.condition === 'Sold' || sold_price != null || sold_date != null) {
+    payload.sold_price = sold_price;
+    payload.sold_date = sold_date;
+  }
+  if (supabaseHasCategoryColumn !== false || (category && category !== 'Purchase')) {
+    payload.category = category || 'Purchase';
+  }
+  if (
+    supabaseHasDualPriceColumns !== false ||
+    market_price_new != null ||
+    market_price_used != null
+  ) {
+    payload.market_price_new = market_price_new;
+    payload.market_price_used = market_price_used;
+  }
+  return payload;
+}
+
 export async function saveSet(input: LegoSetInput): Promise<LegoSet> {
   const now = new Date().toISOString();
   const userId = await getActiveSupabaseUserId();
 
   if (userId && supabase) {
-    const { sold_price, sold_date, category, ...baseFields } = input;
-    const payload: Record<string, unknown> = {
-      ...baseFields,
-      user_id: userId,
-      updated_at: now,
-    };
-    // Only send sold columns when populated or Sold, keeping backward-compat before SQL migration
-    if (input.condition === 'Sold' || sold_price != null || sold_date != null) {
-      payload.sold_price = sold_price;
-      payload.sold_date = sold_date;
-    }
-    // Send category when column exists or user picked a non-default category
-    if (supabaseHasCategoryColumn !== false || (category && category !== 'Purchase')) {
-      payload.category = category || 'Purchase';
-    }
+    const payload = buildSupabaseRow(input, userId, now);
 
     if (input.id) {
       const { data, error } = await supabase
@@ -250,6 +276,33 @@ export async function saveSet(input: LegoSetInput): Promise<LegoSet> {
   return created;
 }
 
+export async function bulkInsertSets(inputs: LegoSetInput[]): Promise<LegoSet[]> {
+  if (inputs.length === 0) return [];
+  const now = new Date().toISOString();
+  const userId = await getActiveSupabaseUserId();
+
+  if (userId && supabase) {
+    const rows = inputs.map((item) => {
+      const { id: _ignored, ...rest } = item;
+      return { ...buildSupabaseRow(rest, userId, now), created_at: now };
+    });
+    const { data, error } = await supabase.from('lego_sets').insert(rows).select();
+    if (error) throw new Error(error.message);
+    return (data ?? []) as LegoSet[];
+  }
+
+  const existing = readLocalSets();
+  clearDemoFlag();
+  const created: LegoSet[] = inputs.map((item) => ({
+    ...item,
+    id: generateId(),
+    created_at: now,
+    updated_at: now,
+  }));
+  writeLocalSets([...created, ...existing]);
+  return created;
+}
+
 export async function removeSet(id: string): Promise<void> {
   const userId = await getActiveSupabaseUserId();
   if (userId && supabase) {
@@ -293,6 +346,14 @@ export async function importSetsFromJson(rawJson: string): Promise<LegoSet[]> {
     purchase_price: Number(item.purchase_price ?? 0),
     retail_price: item.retail_price != null && item.retail_price !== '' ? Number(item.retail_price) : null,
     market_price: item.market_price != null && item.market_price !== '' ? Number(item.market_price) : null,
+    market_price_new:
+      item.market_price_new != null && item.market_price_new !== ''
+        ? Number(item.market_price_new)
+        : null,
+    market_price_used:
+      item.market_price_used != null && item.market_price_used !== ''
+        ? Number(item.market_price_used)
+        : null,
     market_price_updated_at: item.market_price_updated_at ? String(item.market_price_updated_at) : null,
     sold_price: item.sold_price != null && item.sold_price !== '' ? Number(item.sold_price) : null,
     sold_date: item.sold_date ? String(item.sold_date) : null,
@@ -338,6 +399,8 @@ export function exportSetsToCsv(sets: LegoSet[]): void {
     'purchase_price_usd',
     'retail_price_usd',
     'market_price_usd',
+    'market_price_new_usd',
+    'market_price_used_usd',
     'market_price_updated_at',
     'sold_price_usd',
     'sold_date',
@@ -352,32 +415,37 @@ export function exportSetsToCsv(sets: LegoSet[]): void {
     'image_url',
   ];
 
-  const rows = sets.map((s) => [
-    s.set_number,
-    s.name,
-    s.theme,
-    s.category || 'Purchase',
-    s.release_year,
-    s.pieces,
-    s.purchase_date,
-    s.purchase_price,
-    s.retail_price,
-    s.market_price,
-    s.market_price_updated_at,
-    s.sold_price,
-    s.sold_date,
-    s.condition === 'Sold' && s.sold_price != null
-      ? ((s.sold_price - s.purchase_price) * s.quantity).toFixed(2)
-      : '',
-    s.store,
-    s.quantity,
-    (s.purchase_price * s.quantity).toFixed(2),
-    s.market_price != null ? (s.market_price * s.quantity).toFixed(2) : '',
-    s.condition,
-    s.location,
-    s.notes,
-    s.image_url,
-  ]);
+  const rows = sets.map((s) => {
+    const effMarket = getEffectiveMarketPrice(s).price;
+    return [
+      s.set_number,
+      s.name,
+      s.theme,
+      s.category || 'Purchase',
+      s.release_year,
+      s.pieces,
+      s.purchase_date,
+      s.purchase_price,
+      s.retail_price,
+      s.market_price,
+      s.market_price_new,
+      s.market_price_used,
+      s.market_price_updated_at,
+      s.sold_price,
+      s.sold_date,
+      s.condition === 'Sold' && s.sold_price != null
+        ? ((s.sold_price - s.purchase_price) * s.quantity).toFixed(2)
+        : '',
+      s.store,
+      s.quantity,
+      (s.purchase_price * s.quantity).toFixed(2),
+      effMarket != null ? (effMarket * s.quantity).toFixed(2) : '',
+      s.condition,
+      s.location,
+      s.notes,
+      s.image_url,
+    ];
+  });
 
   const csvContent = [headers, ...rows]
     .map((row) => row.map(escapeCsvCell).join(','))
