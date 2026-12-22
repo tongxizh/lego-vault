@@ -109,6 +109,7 @@ export default function App() {
     null
   );
   const [backfillMsg, setBackfillMsg] = useState<string | null>(null);
+  const [dismissedMissingBanner, setDismissedMissingBanner] = useState(false);
 
   function toggleLang() {
     const next: Lang = lang === 'en' ? 'zh' : 'en';
@@ -152,7 +153,7 @@ export default function App() {
   );
 
   const missingMetaSets = useMemo(
-    () => sets.filter((s) => !s.image_url || s.pieces == null || s.theme === 'Other'),
+    () => sets.filter((s) => !s.image_url || s.pieces == null),
     [sets]
   );
 
@@ -511,28 +512,55 @@ export default function App() {
         )}
 
         {/* One-Click Auto-Fill Missing Box Art / Pieces Banner */}
-        {!demoBanner && !loading && missingMetaSets.length > 0 && (
+        {!demoBanner && !loading && !dismissedMissingBanner && missingMetaSets.length > 0 && (
           <div className="bg-sky-50 border border-sky-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900">
-            <span>
-              <strong>{missingMetaSets.length}</strong> {t('missingMetaSuffix', lang)}
-            </span>
-            <button
-              type="button"
-              disabled={backfilling}
-              onClick={handleAutoFillMissing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-60 shrink-0"
-            >
-              {backfilling ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FFD500]" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5 text-[#FFD500]" />
-              )}
+            <div className="flex flex-wrap items-center gap-1.5">
               <span>
-                {backfilling && backfillProgress
-                  ? `${t('autoFilling', lang)} ${backfillProgress.done}/${backfillProgress.total}...`
-                  : t('autoFillMissing', lang)}
+                <strong>{missingMetaSets.length}</strong> {t('missingMetaSuffix', lang)}
               </span>
-            </button>
+              {missingMetaSets.slice(0, 6).map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => openEditModal(s)}
+                  className="px-2 py-0.5 rounded-full bg-white border border-sky-300 text-sky-900 font-mono text-[11px] font-semibold hover:bg-sky-100 transition-colors"
+                  title={`Click to edit #${s.set_number} (${s.name})`}
+                >
+                  #{s.set_number}
+                </button>
+              ))}
+              {missingMetaSets.length > 6 && (
+                <span className="text-sky-700 font-medium">+{missingMetaSets.length - 6}</span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={backfilling}
+                onClick={handleAutoFillMissing}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-60"
+              >
+                {backfilling ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FFD500]" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 text-[#FFD500]" />
+                )}
+                <span>
+                  {backfilling && backfillProgress
+                    ? `${t('autoFilling', lang)} ${backfillProgress.done}/${backfillProgress.total}...`
+                    : t('autoFillMissing', lang)}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedMissingBanner(true)}
+                className="p-1.5 rounded-lg text-sky-700 hover:bg-sky-100"
+                title={t('dismiss', lang)}
+                aria-label="Dismiss missing info notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         )}
 

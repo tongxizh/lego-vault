@@ -27,8 +27,8 @@ function GalleryTile({ set, lang, onEdit }: { set: LegoSet; lang: Lang; onEdit: 
       onClick={() => onEdit(set)}
       className="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md active:scale-[0.99] transition-all overflow-hidden text-left flex flex-col"
     >
-      {/* Square Box Art Showcase */}
-      <div className="relative aspect-square bg-slate-100/80 flex items-center justify-center p-3 border-b border-slate-100">
+      {/* Uniform Fixed-Height Box Art Showcase (prevents tall portrait sets from stretching row height) */}
+      <div className="relative h-36 sm:h-40 w-full bg-slate-100/80 flex items-center justify-center p-3 border-b border-slate-100 overflow-hidden shrink-0">
         {set.image_url && !imgError ? (
           <img
             src={set.image_url}
