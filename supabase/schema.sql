@@ -26,6 +26,8 @@ create table if not exists public.lego_sets (
   market_price_new numeric(10, 2),
   market_price_used numeric(10, 2),
   market_price_updated_at date,
+  price_source text not null default '',
+  is_watched boolean not null default false,
   sold_price numeric(10, 2),
   sold_date date,
   store text not null default 'LEGO.com',
@@ -47,6 +49,7 @@ create index if not exists idx_lego_sets_set_number on public.lego_sets (set_num
 create index if not exists idx_lego_sets_purchase_date on public.lego_sets (purchase_date desc);
 create index if not exists idx_lego_sets_theme on public.lego_sets (theme);
 create index if not exists idx_lego_sets_category on public.lego_sets (category);
+create index if not exists idx_lego_sets_watched on public.lego_sets (is_watched) where is_watched = true;
 
 -- 3. Auto-update updated_at timestamp on edits
 create or replace function public.set_updated_at()

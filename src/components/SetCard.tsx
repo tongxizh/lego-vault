@@ -5,6 +5,7 @@ import {
   Gift,
   MapPin,
   Pencil,
+  Star,
   Store,
   Trash2,
   TrendingDown,
@@ -27,10 +28,18 @@ interface SetCardProps {
   lang: Lang;
   onEdit: (set: LegoSet) => void;
   onDelete: (id: string) => Promise<void>;
+  onToggleWatch: (set: LegoSet) => Promise<void>;
   onQuickPriceUpdate: (set: LegoSet, newMarketPrice: number) => Promise<void>;
 }
 
-export function SetCard({ set, lang, onEdit, onDelete, onQuickPriceUpdate }: SetCardProps) {
+export function SetCard({
+  set,
+  lang,
+  onEdit,
+  onDelete,
+  onToggleWatch,
+  onQuickPriceUpdate,
+}: SetCardProps) {
   const effectiveMarket = getEffectiveMarketPrice(set);
   const [imgError, setImgError] = useState(false);
   const [showPriceMenu, setShowPriceMenu] = useState(false);
@@ -147,6 +156,19 @@ export function SetCard({ set, lang, onEdit, onDelete, onQuickPriceUpdate }: Set
                 </div>
               ) : (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => void onToggleWatch(set)}
+                    className={`p-1.5 rounded-lg transition-colors ${
+                      set.is_watched
+                        ? 'text-amber-500 hover:bg-amber-50'
+                        : 'text-slate-300 hover:text-amber-500 hover:bg-slate-100'
+                    }`}
+                    title={t('watchLabel', lang)}
+                    aria-label={t('watchLabel', lang)}
+                  >
+                    <Star className={`w-4 h-4 ${set.is_watched ? 'fill-amber-400' : ''}`} />
+                  </button>
                   <button
                     type="button"
                     onClick={() => onEdit(set)}
