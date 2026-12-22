@@ -4,6 +4,7 @@ import {
   Cloud,
   Database,
   Gift,
+  Grid2x2,
   Languages,
   LayoutGrid,
   List,
@@ -50,14 +51,23 @@ import {
 } from './lib/i18n';
 import { DashboardStats } from './components/DashboardStats';
 import { SetCard } from './components/SetCard';
+import { SetGallery } from './components/SetGallery';
 import { SetTable } from './components/SetTable';
 import { SetFormModal } from './components/SetFormModal';
 import { SettingsModal } from './components/SettingsModal';
 import { BatchImportModal } from './components/BatchImportModal';
 
 type ActiveTab = 'collection' | 'analytics';
-type ViewMode = 'grid' | 'table';
+type ViewMode = 'grid' | 'gallery' | 'table';
 type QuickPill = 'ALL' | 'FREE_GWP' | LegoCondition;
+
+const VIEW_MODE_KEY = 'brickvault_view_mode';
+
+function getSavedViewMode(): ViewMode {
+  const v = localStorage.getItem(VIEW_MODE_KEY);
+  if (v === 'grid' || v === 'gallery' || v === 'table') return v;
+  return 'grid';
+}
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(() => getSavedLang());
@@ -69,7 +79,12 @@ export default function App() {
   const [demoBanner, setDemoBanner] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('collection');
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [viewMode, setViewMode] = useState<ViewMode>(() => getSavedViewMode());
+
+  function changeViewMode(next: ViewMode) {
+    setViewMode(next);
+    localStorage.setItem(VIEW_MODE_KEY, next);
+  }
 
   // Search & filters
   const [search, setSearch] = useState('');
@@ -595,25 +610,40 @@ export default function App() {
                   <option value="set_number_asc">{t('sortSetAsc', lang)}</option>
                 </select>
 
-                {/* Grid / Table Toggle (Desktop) */}
-                <div className="hidden sm:flex items-center bg-slate-100 p-1 rounded-xl">
+                {/* 3-Way View Switcher: Card Grid / 2-Col Gallery Wall / Compact List (Mobile + Desktop!) */}
+                <div className="flex items-center bg-slate-100 p-1 rounded-xl shrink-0">
                   <button
                     type="button"
-                    onClick={() => setViewMode('grid')}
-                    className={`p-1.5 rounded-lg ${
+                    onClick={() => changeViewMode('grid')}
+                    className={`p-1.5 rounded-lg transition-colors ${
                       viewMode === 'grid' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500'
                     }`}
-                    title="Card Grid"
+                    title={lang === 'zh' ? '详细卡片视图' : 'Detailed Card View'}
+                    aria-label="Detailed Card View"
                   >
                     <LayoutGrid className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => setViewMode('table')}
-                    className={`p-1.5 rounded-lg ${
+                    onClick={() => changeViewMode('gallery')}
+                    className={`p-1.5 rounded-lg transition-colors ${
+                      viewMode === 'gallery'
+                        ? 'bg-white shadow-xs text-slate-900'
+                        : 'text-slate-500'
+                    }`}
+                    title={lang === 'zh' ? '双列图鉴墙' : 'Photo Gallery Wall'}
+                    aria-label="Photo Gallery Wall"
+                  >
+                    <Grid2x2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => changeViewMode('table')}
+                    className={`p-1.5 rounded-lg transition-colors ${
                       viewMode === 'table' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500'
                     }`}
-                    title="Table View"
+                    title={lang === 'zh' ? '紧凑列表 / 表格视图' : 'Compact List / Table View'}
+                    aria-label="Compact List / Table View"
                   >
                     <List className="w-4 h-4" />
                   </button>
@@ -817,6 +847,8 @@ export default function App() {
                 onEdit={openEditModal}
                 onDelete={handleDeleteSet}
               />
+            ) : viewMode === 'gallery' ? (
+              <SetGallery sets={filteredSets} lang={lang} onEdit={openEditModal} />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {filteredSets.map((set) => (

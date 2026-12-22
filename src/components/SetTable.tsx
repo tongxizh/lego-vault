@@ -21,7 +21,99 @@ interface SetTableProps {
 export function SetTable({ sets, lang, onEdit, onDelete }: SetTableProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <>
+      {/* Mobile Compact List View (6-8 sets visible per phone screen!) */}
+      <div className="md:hidden bg-white rounded-2xl border border-slate-200/80 shadow-xs divide-y divide-slate-100 overflow-hidden">
+        {sets.map((set) => {
+          const roi = calcRoi(set);
+          const effMarket = getEffectiveMarketPrice(set);
+          const isFree = set.purchase_price === 0 || (set.category && set.category !== 'Purchase');
+          return (
+            <div
+              key={set.id}
+              onClick={() => onEdit(set)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') onEdit(set);
+              }}
+              className="flex items-center gap-3 p-3 active:bg-slate-50 cursor-pointer"
+            >
+              {/* Small square thumbnail */}
+              <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center overflow-hidden shrink-0 border border-slate-200/60">
+                {set.image_url ? (
+                  <img
+                    src={set.image_url}
+                    alt={set.name}
+                    loading="lazy"
+                    className="w-full h-full object-contain p-1"
+                  />
+                ) : (
+                  <span className="font-mono text-[10px] font-bold text-slate-500">
+                    {set.set_number}
+                  </span>
+                )}
+              </div>
+
+              {/* Middle info */}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[11px] font-semibold text-slate-500">
+                    #{set.set_number}
+                  </span>
+                  <span
+                    className={`text-[10px] font-semibold px-1.5 py-0.2 rounded-full border truncate ${getConditionBadgeClass(
+                      set.condition
+                    )}`}
+                  >
+                    {labelCondition(set.condition, lang)}
+                  </span>
+                  {set.quantity > 1 && (
+                    <span className="text-[10px] font-bold px-1.5 rounded bg-amber-100 text-amber-800">
+                      ×{set.quantity}
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs font-semibold text-slate-900 truncate mt-0.5">
+                  {set.name}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                  {set.store} · {set.purchase_date || t('dateUnknown', lang)}
+                </div>
+              </div>
+
+              {/* Right price & ROI */}
+              <div className="text-right shrink-0">
+                <div className="text-xs font-bold text-slate-900">
+                  {isFree && set.purchase_price === 0
+                    ? t('freeZero', lang)
+                    : formatUSD(set.purchase_price * set.quantity)}
+                </div>
+                {roi ? (
+                  <div
+                    className={`text-[10px] font-semibold mt-0.5 ${
+                      roi.diff >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                    }`}
+                  >
+                    {roi.pct != null
+                      ? `${roi.diff >= 0 ? '+' : ''}${roi.pct.toFixed(0)}%`
+                      : `+${formatUSD(roi.diff)}`}
+                  </div>
+                ) : effMarket.price != null ? (
+                  <div className="text-[10px] text-slate-500 mt-0.5">
+                    {formatUSD(effMarket.price * set.quantity)}
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-slate-300 mt-0.5">—</div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Full Data Table View */}
+      <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[11px]">
@@ -197,5 +289,6 @@ export function SetTable({ sets, lang, onEdit, onDelete }: SetTableProps) {
         </table>
       </div>
     </div>
+    </>
   );
 }
