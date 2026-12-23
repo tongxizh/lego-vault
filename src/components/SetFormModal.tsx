@@ -186,7 +186,7 @@ export function SetFormModal({
       if (info.release_year) setReleaseYear(String(info.release_year));
       if (info.pieces) setPieces(String(info.pieces));
       if (info.image_url) setImageUrl(info.image_url);
-      if (info.retail_price_usd != null && !retailPrice.trim()) {
+      if (info.retail_price_usd != null && (!initialSet || !retailPrice.trim())) {
         setRetailPrice(String(info.retail_price_usd));
       }
       setLookupMsg({

@@ -30,9 +30,9 @@ export async function lookupSetOnRebrickable(rawSetNumber: string): Promise<Rebr
     throw new Error('Please enter a valid LEGO set number (e.g., 10316).');
   }
 
-  // 1. Try server-side proxy first (works automatically on Vercel when REBRICKABLE_API_KEY is set)
+  // 1. Try server-side proxy first (v=2 busts any pre-MSRP 7-day edge cache)
   try {
-    const proxyRes = await fetch(`/api/rebrickable?set=${encodeURIComponent(catalog)}`);
+    const proxyRes = await fetch(`/api/rebrickable?set=${encodeURIComponent(catalog)}&v=2`);
     const contentType = proxyRes.headers.get('content-type') || '';
     if (proxyRes.ok && contentType.includes('application/json')) {
       return (await proxyRes.json()) as RebrickableLookupResult;
@@ -96,6 +96,21 @@ export async function lookupSetOnRebrickable(rawSetNumber: string): Promise<Rebr
     }
   }
 
+  // Also try fetching Official US MSRP via /api/market-price (works on Vercel even without server REBRICKABLE_API_KEY)
+  let retailPriceUsd: number | null = null;
+  try {
+    const mpRes = await fetch(`/api/market-price?set=${encodeURIComponent(base)}`);
+    const ct = mpRes.headers.get('content-type') || '';
+    if (mpRes.ok && ct.includes('application/json')) {
+      const mpData = (await mpRes.json()) as { retail_price_usd?: number | null };
+      if (typeof mpData.retail_price_usd === 'number' && mpData.retail_price_usd > 0) {
+        retailPriceUsd = mpData.retail_price_usd;
+      }
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
   return {
     set_number: base,
     name: setData.name || '',
@@ -103,5 +118,6 @@ export async function lookupSetOnRebrickable(rawSetNumber: string): Promise<Rebr
     pieces: setData.num_parts || null,
     theme: themeName,
     image_url: setData.set_img_url || '',
+    retail_price_usd: retailPriceUsd,
   };
 }
