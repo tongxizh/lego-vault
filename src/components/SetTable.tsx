@@ -5,8 +5,10 @@ import {
   ArrowUpDown,
   ExternalLink,
   Pencil,
+  Plus,
   Star,
   Trash2,
+  X,
 } from 'lucide-react';
 import { getEffectiveMarketPrice, type LegoSet } from '../types';
 import {
@@ -40,6 +42,106 @@ interface SetTableProps {
   onToggleWatch: (set: LegoSet) => Promise<void>;
 }
 
+interface SortRule {
+  col: TableSortCol;
+  dir: 'asc' | 'desc';
+}
+
+const ALL_SORT_COLS: TableSortCol[] = [
+  'year',
+  'set',
+  'theme',
+  'status',
+  'date',
+  'pieces',
+  'paid',
+  'market_new',
+  'market_used',
+  'roi',
+];
+
+function getDefaultSortDir(col: TableSortCol): 'asc' | 'desc' {
+  return col === 'set' || col === 'theme' || col === 'status' ? 'asc' : 'desc';
+}
+
+function getColLabel(col: TableSortCol, lang: Lang): string {
+  switch (col) {
+    case 'set':
+      return lang === 'zh' ? '套装编号' : 'Set #';
+    case 'theme':
+      return lang === 'zh' ? '系列' : 'Theme';
+    case 'year':
+      return lang === 'zh' ? '年份' : 'Year';
+    case 'status':
+      return lang === 'zh' ? '状态' : 'Status';
+    case 'date':
+      return lang === 'zh' ? '购买日期' : 'Date';
+    case 'pieces':
+      return lang === 'zh' ? '零件数' : 'Pieces';
+    case 'paid':
+      return lang === 'zh' ? '实付' : 'Paid';
+    case 'market_new':
+      return lang === 'zh' ? '未拆市价' : 'New Market';
+    case 'market_used':
+      return lang === 'zh' ? '二手市价' : 'Built / Used';
+    case 'roi':
+      return 'ROI';
+  }
+}
+
+function compareByCol(a: LegoSet, b: LegoSet, col: TableSortCol, dir: 'asc' | 'desc'): number {
+  const mult = dir === 'asc' ? 1 : -1;
+
+  const numCmp = (x: number | null | undefined, y: number | null | undefined) => {
+    if (x == null && y == null) return 0;
+    if (x == null) return 1; // Always push missing/null values to bottom
+    if (y == null) return -1;
+    return (x - y) * mult;
+  };
+
+  switch (col) {
+    case 'set':
+      return a.set_number.localeCompare(b.set_number, undefined, { numeric: true }) * mult;
+    case 'theme':
+      return a.theme.localeCompare(b.theme) * mult;
+    case 'year':
+      return numCmp(a.release_year, b.release_year);
+    case 'status':
+      return a.condition.localeCompare(b.condition) * mult;
+    case 'date': {
+      const dA = a.purchase_date || '';
+      const dB = b.purchase_date || '';
+      if (!dA && !dB) return 0;
+      if (!dA) return 1;
+      if (!dB) return -1;
+      return dA.localeCompare(dB) * mult;
+    }
+    case 'pieces':
+      return numCmp(a.pieces, b.pieces);
+    case 'paid':
+      return numCmp(a.purchase_price * a.quantity, b.purchase_price * b.quantity);
+    case 'market_new':
+      return numCmp(
+        a.market_price_new != null ? a.market_price_new * a.quantity : null,
+        b.market_price_new != null ? b.market_price_new * b.quantity : null
+      );
+    case 'market_used':
+      return numCmp(
+        a.market_price_used != null ? a.market_price_used * a.quantity : null,
+        b.market_price_used != null ? b.market_price_used * b.quantity : null
+      );
+    case 'roi': {
+      const rA = calcRoi(a);
+      const rB = calcRoi(b);
+      const vA = rA ? (rA.pct ?? (rA.isFree ? 9999 : null)) : null;
+      const vB = rB ? (rB.pct ?? (rB.isFree ? 9999 : null)) : null;
+      return numCmp(vA, vB);
+    }
+    default:
+      return 0;
+  }
+}
+
 export function SetTable({
   sets,
   lang,
@@ -49,85 +151,70 @@ export function SetTable({
   onToggleWatch,
 }: SetTableProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [tableSort, setTableSort] = useState<{ col: TableSortCol; dir: 'asc' | 'desc' } | null>(
-    null
-  );
+  const [sortRules, setSortRules] = useState<SortRule[]>([]);
 
   // Reset local header sort whenever the user explicitly picks a new option from the top Sort dropdown
   useEffect(() => {
-    setTableSort(null);
+    setSortRules([]);
   }, [externalSortKey]);
 
-  function toggleHeaderSort(col: TableSortCol) {
-    setTableSort((prev) => {
-      if (prev && prev.col === col) {
-        return { col, dir: prev.dir === 'desc' ? 'asc' : 'desc' };
+  function toggleHeaderSort(col: TableSortCol, appendMode: boolean) {
+    setSortRules((prev) => {
+      const existingIdx = prev.findIndex((r) => r.col === col);
+      if (appendMode) {
+        if (existingIdx >= 0) {
+          // Flip direction of existing rule in-place
+          return prev.map((r, i) =>
+            i === existingIdx ? { ...r, dir: r.dir === 'desc' ? 'asc' : 'desc' } : r
+          );
+        }
+        return [...prev, { col, dir: getDefaultSortDir(col) }];
       }
-      // Text columns default ascending; numeric/date columns default descending
-      const defaultDir: 'asc' | 'desc' =
-        col === 'set' || col === 'theme' || col === 'status' ? 'asc' : 'desc';
-      return { col, dir: defaultDir };
+
+      // Normal click: if already sole primary sort, flip its direction; otherwise make it primary
+      if (prev.length === 1 && existingIdx === 0) {
+        return [{ col, dir: prev[0].dir === 'desc' ? 'asc' : 'desc' }];
+      }
+      if (existingIdx === 0) {
+        return prev.map((r, i) =>
+          i === 0 ? { ...r, dir: r.dir === 'desc' ? 'asc' : 'desc' } : r
+        );
+      }
+      return [{ col, dir: getDefaultSortDir(col) }];
     });
   }
 
-  const displayedSets = useMemo(() => {
-    if (!tableSort) return sets;
-    const { col, dir } = tableSort;
-    const mult = dir === 'asc' ? 1 : -1;
+  function addSecondarySort(col: TableSortCol) {
+    setSortRules((prev) => {
+      if (prev.some((r) => r.col === col)) return prev;
+      return [...prev, { col, dir: getDefaultSortDir(col) }];
+    });
+  }
 
-    const numCmp = (a: number | null | undefined, b: number | null | undefined) => {
-      if (a == null && b == null) return 0;
-      if (a == null) return 1; // Always push missing/null values to bottom
-      if (b == null) return -1;
-      return (a - b) * mult;
-    };
+  function flipRuleDir(col: TableSortCol) {
+    setSortRules((prev) =>
+      prev.map((r) => (r.col === col ? { ...r, dir: r.dir === 'desc' ? 'asc' : 'desc' } : r))
+    );
+  }
+
+  function removeRule(col: TableSortCol) {
+    setSortRules((prev) => prev.filter((r) => r.col !== col));
+  }
+
+  const displayedSets = useMemo(() => {
+    if (sortRules.length === 0) return sets;
 
     return [...sets].sort((a, b) => {
-      switch (col) {
-        case 'set':
-          return (
-            a.set_number.localeCompare(b.set_number, undefined, { numeric: true }) * mult
-          );
-        case 'theme':
-          return a.theme.localeCompare(b.theme) * mult;
-        case 'year':
-          return numCmp(a.release_year, b.release_year);
-        case 'status':
-          return a.condition.localeCompare(b.condition) * mult;
-        case 'date': {
-          const dA = a.purchase_date || '';
-          const dB = b.purchase_date || '';
-          if (!dA && !dB) return 0;
-          if (!dA) return 1;
-          if (!dB) return -1;
-          return dA.localeCompare(dB) * mult;
-        }
-        case 'pieces':
-          return numCmp(a.pieces, b.pieces);
-        case 'paid':
-          return numCmp(a.purchase_price * a.quantity, b.purchase_price * b.quantity);
-        case 'market_new':
-          return numCmp(
-            a.market_price_new != null ? a.market_price_new * a.quantity : null,
-            b.market_price_new != null ? b.market_price_new * b.quantity : null
-          );
-        case 'market_used':
-          return numCmp(
-            a.market_price_used != null ? a.market_price_used * a.quantity : null,
-            b.market_price_used != null ? b.market_price_used * b.quantity : null
-          );
-        case 'roi': {
-          const rA = calcRoi(a);
-          const rB = calcRoi(b);
-          const vA = rA ? (rA.pct ?? (rA.isFree ? 9999 : null)) : null;
-          const vB = rB ? (rB.pct ?? (rB.isFree ? 9999 : null)) : null;
-          return numCmp(vA, vB);
-        }
-        default:
-          return 0;
+      for (const rule of sortRules) {
+        const cmp = compareByCol(a, b, rule.col, rule.dir);
+        if (cmp !== 0) return cmp;
       }
+      // Clean default tie-breaker: ascending set_number so items within same year/theme stay neatly ordered
+      return a.set_number.localeCompare(b.set_number, undefined, { numeric: true });
     });
-  }, [sets, tableSort]);
+  }, [sets, sortRules]);
+
+  const unusedSortCols = ALL_SORT_COLS.filter((c) => !sortRules.some((r) => r.col === c));
 
   function SortHeader({
     col,
@@ -138,22 +225,36 @@ export function SetTable({
     label: string;
     align?: 'left' | 'right';
   }) {
-    const active = tableSort?.col === col;
+    const idx = sortRules.findIndex((r) => r.col === col);
+    const active = idx >= 0;
+    const rule = active ? sortRules[idx] : null;
     return (
       <button
         type="button"
-        onClick={() => toggleHeaderSort(col)}
+        onClick={(e) => toggleHeaderSort(col, e.shiftKey)}
+        title={
+          lang === 'zh'
+            ? '点击按此列排序；按住 Shift+点击 可叠加次级排序'
+            : 'Click to sort; Shift+Click to add secondary sort'
+        }
         className={`inline-flex items-center gap-1 font-semibold uppercase tracking-wider text-[11px] hover:text-slate-900 transition-colors cursor-pointer ${
           active ? 'text-[#D01012]' : 'text-slate-500'
         } ${align === 'right' ? 'justify-end ml-auto' : ''}`}
       >
         <span>{label}</span>
-        {active ? (
-          tableSort.dir === 'asc' ? (
-            <ArrowUp className="w-3 h-3" />
-          ) : (
-            <ArrowDown className="w-3 h-3" />
-          )
+        {active && rule ? (
+          <span className="inline-flex items-center gap-0.5">
+            {sortRules.length > 1 && (
+              <span className="text-[9px] font-bold bg-[#D01012] text-white rounded-full w-3.5 h-3.5 inline-flex items-center justify-center">
+                {idx + 1}
+              </span>
+            )}
+            {rule.dir === 'asc' ? (
+              <ArrowUp className="w-3 h-3" />
+            ) : (
+              <ArrowDown className="w-3 h-3" />
+            )}
+          </span>
         ) : (
           <ArrowUpDown className="w-3 h-3 opacity-35" />
         )}
@@ -264,8 +365,76 @@ export function SetTable({
         })}
       </div>
 
-      {/* Desktop Full Data Table View (with Sortable Headers + Year + Separate New & Built/Used columns) */}
+      {/* Desktop Full Data Table View (with Multi-Column Sort Bar + Year + Separate New & Built/Used columns) */}
       <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        {/* Multi-Column Sort Priority Strip (ORDER BY col1, col2, ...) */}
+        {sortRules.length > 0 && (
+          <div className="px-4 py-2 bg-slate-50/90 border-b border-slate-200/80 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-[11px] font-semibold text-slate-500 mr-1">
+              {lang === 'zh' ? '多级排序:' : 'Sort order:'}
+            </span>
+            {sortRules.map((rule, idx) => (
+              <div
+                key={rule.col}
+                className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-white border border-slate-300 text-slate-800 text-[11px] font-semibold shadow-2xs"
+              >
+                <span className="text-[10px] font-bold text-[#D01012]">{idx + 1}.</span>
+                <button
+                  type="button"
+                  onClick={() => flipRuleDir(rule.col)}
+                  className="inline-flex items-center gap-0.5 hover:text-[#D01012]"
+                  title={lang === 'zh' ? '点击切换升序/降序' : 'Click to flip ascending/descending'}
+                >
+                  <span>{getColLabel(rule.col, lang)}</span>
+                  {rule.dir === 'asc' ? (
+                    <ArrowUp className="w-3 h-3" />
+                  ) : (
+                    <ArrowDown className="w-3 h-3" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeRule(rule.col)}
+                  className="p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                  aria-label="Remove sort column"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+
+            {unusedSortCols.length > 0 && (
+              <div className="inline-flex items-center gap-1 relative">
+                <Plus className="w-3 h-3 text-slate-400 absolute left-2 pointer-events-none" />
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) addSecondarySort(e.target.value as TableSortCol);
+                  }}
+                  className="pl-6 pr-2 py-0.5 rounded-full border border-dashed border-slate-300 bg-white text-[11px] font-medium text-slate-600 hover:border-slate-400 cursor-pointer focus:outline-none"
+                >
+                  <option value="">
+                    {lang === 'zh' ? '添加次级排序 (Then by)...' : 'Then by...'}
+                  </option>
+                  {unusedSortCols.map((c) => (
+                    <option key={c} value={c}>
+                      {getColLabel(c, lang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSortRules([])}
+              className="ml-auto text-[11px] text-slate-400 hover:text-slate-700 font-medium"
+            >
+              {lang === 'zh' ? '重置排序' : 'Clear'}
+            </button>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
