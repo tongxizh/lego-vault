@@ -54,6 +54,7 @@ export interface RebrickableLookupResult {
   pieces: number | null;
   theme: string;
   image_url: string;
+  retail_price_usd?: number | null;
 }
 
 export type SortField =

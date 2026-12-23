@@ -40,11 +40,44 @@ export default async function handler(req: Req, res: Res) {
     Accept: 'application/json',
   };
 
+  // Fetch Official US MSRP in parallel from public brickvault.app MCP (free, no key)
+  const fetchMsrp = async (): Promise<number | null> => {
+    try {
+      const resp = await fetch('https://brickvault.app/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          'User-Agent': 'LegoVaultPersonal/1.0',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'get_lego_set', arguments: { set_number: base } },
+        }),
+      });
+      if (!resp.ok) return null;
+      const json = (await resp.json()) as {
+        result?: {
+          isError?: boolean;
+          structuredContent?: { retail_price_usd?: number | null };
+        };
+      };
+      const val = json.result?.structuredContent?.retail_price_usd;
+      return typeof val === 'number' && val > 0 ? Math.round(val * 100) / 100 : null;
+    } catch {
+      return null;
+    }
+  };
+
   try {
-    const setRes = await fetch(
-      `https://rebrickable.com/api/v3/lego/sets/${encodeURIComponent(catalog)}/`,
-      { headers }
-    );
+    const [setRes, retailPriceUsd] = await Promise.all([
+      fetch(`https://rebrickable.com/api/v3/lego/sets/${encodeURIComponent(catalog)}/`, {
+        headers,
+      }),
+      fetchMsrp(),
+    ]);
 
     if (setRes.status === 401 || setRes.status === 403) {
       return res.status(502).json({ error: 'Invalid server REBRICKABLE_API_KEY.' });
@@ -89,6 +122,7 @@ export default async function handler(req: Req, res: Res) {
       pieces: setData.num_parts || null,
       theme: themeName,
       image_url: setData.set_img_url || '',
+      retail_price_usd: retailPriceUsd,
     });
   } catch (err) {
     return res.status(500).json({

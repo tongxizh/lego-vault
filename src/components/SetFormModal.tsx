@@ -186,9 +186,14 @@ export function SetFormModal({
       if (info.release_year) setReleaseYear(String(info.release_year));
       if (info.pieces) setPieces(String(info.pieces));
       if (info.image_url) setImageUrl(info.image_url);
+      if (info.retail_price_usd != null && !retailPrice.trim()) {
+        setRetailPrice(String(info.retail_price_usd));
+      }
       setLookupMsg({
         type: 'success',
-        text: `Loaded "${info.name}" (${info.pieces ?? '?'} pcs) from Rebrickable!`,
+        text: `Loaded "${info.name}" (${info.pieces ?? '?'} pcs${
+          info.retail_price_usd != null ? ` · MSRP $${info.retail_price_usd.toFixed(2)}` : ''
+        })!`,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Lookup failed';

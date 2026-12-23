@@ -432,6 +432,7 @@ export default function App() {
           release_year: s.release_year ?? info.release_year,
           pieces: s.pieces ?? info.pieces,
           image_url: s.image_url || info.image_url,
+          retail_price: s.retail_price ?? info.retail_price_usd ?? null,
         });
         filled++;
       } catch (err) {

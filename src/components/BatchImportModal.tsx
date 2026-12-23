@@ -232,6 +232,7 @@ export function BatchImportModal({
             release_year: info.release_year ?? updated[idx].release_year,
             pieces: info.pieces ?? updated[idx].pieces,
             image_url: info.image_url || updated[idx].image_url,
+            retail_price: updated[idx].retail_price ?? info.retail_price_usd ?? null,
             _enriched: true,
             _enrichError: undefined,
           };
@@ -640,8 +641,9 @@ export function BatchImportModal({
                       <th className="p-2 w-8 text-center">✓</th>
                       <th className="p-2">Set # & Name</th>
                       <th className="p-2">Category</th>
-                      <th className="p-2 w-24">Paid ($)</th>
-                      <th className="p-2 w-24">Store</th>
+                      <th className="p-2 w-24">{lang === 'zh' ? '实付 ($)' : 'Paid ($)'}</th>
+                      <th className="p-2 w-24">{lang === 'zh' ? '官价 MSRP' : 'MSRP ($)'}</th>
+                      <th className="p-2 w-24">{lang === 'zh' ? '渠道' : 'Store'}</th>
                       <th className="p-2 w-32">Date</th>
                       <th className="p-2 w-28">Condition</th>
                       <th className="p-2 w-12">Qty</th>
@@ -744,6 +746,22 @@ export function BatchImportModal({
                                 })
                               }
                               className="w-20 px-1.5 py-1 border border-slate-200 rounded text-xs text-right"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={row.retail_price ?? ''}
+                              placeholder="—"
+                              onChange={(e) =>
+                                updateRow(row._rowId, {
+                                  retail_price:
+                                    e.target.value.trim() !== '' ? Number(e.target.value) : null,
+                                })
+                              }
+                              className="w-20 px-1.5 py-1 border border-slate-200 rounded text-xs text-right text-slate-600"
                             />
                           </td>
                           <td className="p-2">
