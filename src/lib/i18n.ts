@@ -212,6 +212,18 @@ const DICT = {
   saveChanges: { en: 'Save Changes', zh: '保存修改' },
   addToVault: { en: 'Add to Vault', zh: '加入乐高库' },
   saving: { en: 'Saving...', zh: '保存中...' },
+  splitOnAddToggle: {
+    en: 'Split into mixed conditions (e.g., 1 Built + 2 Sealed)',
+    zh: '拆分成不同状态录入（如 1 盒已拼 + 2 盒未拆）',
+  },
+  splitGroupA: { en: 'Group 1', zh: '第 1 组' },
+  splitGroupB: { en: 'Group 2', zh: '第 2 组' },
+  splitOneTitle: {
+    en: 'Opened 1 copy? Split 1 box into another condition:',
+    zh: '拆开其中 1 盒了？一键拆出 1 盒改为新状态：',
+  },
+  splitOneBtn: { en: 'Split 1 Copy', zh: '拆出 1 盒' },
+  splitting: { en: 'Splitting...', zh: '拆分中...' },
 
   // Settings Modal
   settingsTitle: { en: 'Settings & Data', zh: '设置与数据管理' },

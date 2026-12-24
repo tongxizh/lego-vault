@@ -4,6 +4,7 @@ import {
   ExternalLink,
   Loader2,
   RefreshCw,
+  Scissors,
   Sparkles,
   Star,
   Trash2,
@@ -32,6 +33,8 @@ interface SetFormModalProps {
   lang: Lang;
   onClose: () => void;
   onSave: (input: LegoSetInput) => Promise<void>;
+  onSaveMany?: (inputs: LegoSetInput[]) => Promise<void>;
+  onSplitOne?: (original: LegoSet, newCondition: LegoCondition) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
   onOpenSettings: () => void;
 }
@@ -42,6 +45,8 @@ export function SetFormModal({
   lang,
   onClose,
   onSave,
+  onSaveMany,
+  onSplitOne,
   onDelete,
   onOpenSettings,
 }: SetFormModalProps) {
@@ -111,6 +116,21 @@ export function SetFormModal({
   const [lookupMsg, setLookupMsg] = useState<{ type: 'error' | 'info' | 'success'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Split mixed conditions when adding quantity >= 2 (e.g., 2 Sealed + 1 Built)
+  const [splitOnAdd, setSplitOnAdd] = useState(false);
+  const [splitSecondQty, setSplitSecondQty] = useState(1);
+  const [splitSecondCondition, setSplitSecondCondition] = useState<LegoCondition>('Built');
+
+  // Split 1 copy out of an existing set (quantity >= 2) into a new condition
+  const [splitOneTarget, setSplitOneTarget] = useState<LegoCondition>(
+    initialSet?.condition === 'Sealed (MISB)' ? 'In Progress' : 'Built'
+  );
+  const [splittingOne, setSplittingOne] = useState(false);
+
+  const parsedTotalQty = Math.max(1, Number(quantity) || 1);
+  const clampedSecondQty = Math.min(Math.max(1, splitSecondQty), Math.max(1, parsedTotalQty - 1));
+  const firstGroupQty = Math.max(1, parsedTotalQty - clampedSecondQty);
 
   const isCustomStore =
     store === 'Other' ||
@@ -225,75 +245,125 @@ export function SetFormModal({
       parsedMarketNew !== initialSet?.market_price_new ||
       parsedMarketUsed !== initialSet?.market_price_used ||
       parsedMarket !== initialSet?.market_price;
-    const parsedSold = condition === 'Sold' && soldPrice.trim() !== '' ? Number(soldPrice) : null;
-    const finalSoldDate = condition === 'Sold' ? soldDate || today : null;
 
     const finalStore = isCustomStore && customStore.trim() ? customStore.trim() : store;
 
-    const payload: LegoSetInput = {
-      ...(initialSet ? { id: initialSet.id } : {}),
-      set_number: setNumber.trim(),
-      name: name.trim(),
-      theme: theme.trim() || 'Other',
-      category,
-      release_year: releaseYear.trim() ? Number(releaseYear) : null,
-      pieces: pieces.trim() ? Number(pieces) : null,
-      image_url: imageUrl.trim(),
-      purchase_date: dateNotSure ? null : purchaseDate || null,
-      purchase_price: purchasePrice.trim() ? Number(purchasePrice) : 0,
-      retail_price: retailPrice.trim() ? Number(retailPrice) : null,
-      market_price: parsedMarket,
-      market_price_new: parsedMarketNew,
-      market_price_used: parsedMarketUsed,
-      market_price_updated_at:
-        parsedMarket != null
-          ? marketChanged
-            ? today
-            : initialSet?.market_price_updated_at ?? today
-          : null,
-      price_source: parsedMarket != null ? priceSource || 'Manual' : '',
-      is_watched: isWatched,
-      sold_price: parsedSold,
-      sold_date: finalSoldDate,
-      store: finalStore,
-      quantity: Math.max(1, Number(quantity) || 1),
-      condition,
-      location: location.trim(),
-      notes: notes.trim(),
+    const makePayloadForCondition = (
+      targetCondition: LegoCondition,
+      targetQty: number,
+      includeId: boolean
+    ): LegoSetInput => {
+      const prefNew = targetCondition === 'Sealed (MISB)' || targetCondition === 'Wishlist';
+      const effMarket = prefNew
+        ? parsedMarketNew ?? parsedMarketUsed
+        : parsedMarketUsed ?? parsedMarketNew;
+      const effSold =
+        targetCondition === 'Sold' && soldPrice.trim() !== '' ? Number(soldPrice) : null;
+      const effSoldDate = targetCondition === 'Sold' ? soldDate || today : null;
+
+      return {
+        ...(includeId && initialSet ? { id: initialSet.id } : {}),
+        set_number: setNumber.trim(),
+        name: name.trim(),
+        theme: theme.trim() || 'Other',
+        category,
+        release_year: releaseYear.trim() ? Number(releaseYear) : null,
+        pieces: pieces.trim() ? Number(pieces) : null,
+        image_url: imageUrl.trim(),
+        purchase_date: dateNotSure ? null : purchaseDate || null,
+        purchase_price: purchasePrice.trim() ? Number(purchasePrice) : 0,
+        retail_price: retailPrice.trim() ? Number(retailPrice) : null,
+        market_price: effMarket,
+        market_price_new: parsedMarketNew,
+        market_price_used: parsedMarketUsed,
+        market_price_updated_at:
+          effMarket != null
+            ? marketChanged
+              ? today
+              : initialSet?.market_price_updated_at ?? today
+            : null,
+        price_source: effMarket != null ? priceSource || 'Manual' : '',
+        is_watched: isWatched,
+        sold_price: effSold,
+        sold_date: effSoldDate,
+        store: finalStore,
+        quantity: targetQty,
+        condition: targetCondition,
+        location: location.trim(),
+        notes: notes.trim(),
+      };
     };
 
     try {
-      await onSave(payload);
+      if (!initialSet && splitOnAdd && parsedTotalQty >= 2 && onSaveMany) {
+        const groupA = makePayloadForCondition(condition, firstGroupQty, false);
+        const groupB = makePayloadForCondition(splitSecondCondition, clampedSecondQty, false);
+        await onSaveMany([groupA, groupB]);
+      } else {
+        await onSave(makePayloadForCondition(condition, parsedTotalQty, true));
+      }
       onClose();
     } finally {
       setSaving(false);
     }
   }
 
+  async function handleSplitOneClick() {
+    if (!initialSet || !onSplitOne || initialSet.quantity < 2 || splittingOne) return;
+    setSplittingOne(true);
+    try {
+      await onSplitOne(initialSet, splitOneTarget);
+      onClose();
+    } finally {
+      setSplittingOne(false);
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl shadow-xl max-h-[92vh] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
+      <div className="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl shadow-xl max-h-[92dvh] flex flex-col overflow-hidden">
+        {/* Sticky Top Header with Quick Save button (no need to scroll down!) */}
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-slate-100 shrink-0 bg-white">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
               {initialSet
                 ? `${t('editSetTitle', lang)} #${initialSet.set_number}`
                 : t('addNewSet', lang)}
             </h2>
-            <p className="text-xs text-slate-500">{t('formSubtitle', lang)}</p>
+            <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+              {t('formSubtitle', lang)}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-full hover:bg-slate-100 text-slate-500"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="submit"
+              form="lego-set-form"
+              disabled={saving}
+              className="px-3.5 py-1.5 rounded-xl bg-[#D01012] hover:bg-[#b50e10] text-white text-xs font-semibold shadow-xs disabled:opacity-60"
+            >
+              {saving
+                ? t('saving', lang)
+                : initialSet
+                ? t('save', lang)
+                : t('addToVault', lang)}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-full hover:bg-slate-100 text-slate-500"
+              aria-label="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Body */}
-        <form onSubmit={handleSubmit} className="overflow-y-auto p-5 space-y-5 flex-1">
+        <form
+          id="lego-set-form"
+          onSubmit={handleSubmit}
+          className="overflow-y-auto p-4 sm:p-5 space-y-5 flex-1"
+        >
           {/* Spotlight Set # + Auto-Fill */}
           <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl p-3.5 space-y-2.5">
             <label className="block text-xs font-semibold text-amber-900">
@@ -581,6 +651,109 @@ export function SetFormModal({
               </div>
             </div>
 
+            {/* Split Mixed Conditions when ADDING quantity >= 2 */}
+            {!initialSet && parsedTotalQty >= 2 && onSaveMany && (
+              <div className="mt-3 bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2.5">
+                <label className="flex items-center gap-2 text-xs font-semibold text-sky-950 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={splitOnAdd}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setSplitOnAdd(next);
+                      if (next && splitSecondCondition === condition) {
+                        setSplitSecondCondition(
+                          condition === 'Sealed (MISB)' ? 'Built' : 'Sealed (MISB)'
+                        );
+                      }
+                    }}
+                    className="rounded border-sky-300 text-[#D01012]"
+                  />
+                  <Scissors className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                  <span>{t('splitOnAddToggle', lang)}</span>
+                </label>
+
+                {splitOnAdd && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <div className="bg-white border border-sky-200 rounded-lg p-2.5 space-y-1">
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        {t('splitGroupA', lang)}: ×{firstGroupQty}
+                      </div>
+                      <div className="text-xs font-bold text-slate-900">
+                        {labelCondition(condition, lang)}
+                      </div>
+                    </div>
+
+                    <div className="bg-white border border-sky-200 rounded-lg p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          {t('splitGroupB', lang)}
+                        </span>
+                        <div className="inline-flex items-center gap-1 text-xs">
+                          <span className="text-slate-400">×</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={parsedTotalQty - 1}
+                            value={clampedSecondQty}
+                            onChange={(e) => setSplitSecondQty(Number(e.target.value) || 1)}
+                            className="w-14 px-2 py-0.5 border border-slate-300 rounded text-center font-semibold"
+                          />
+                        </div>
+                      </div>
+                      <select
+                        value={splitSecondCondition}
+                        onChange={(e) => setSplitSecondCondition(e.target.value as LegoCondition)}
+                        className="w-full px-2 py-1 border border-slate-300 rounded-lg text-xs bg-white"
+                      >
+                        {CONDITIONS.map((c) => (
+                          <option key={c} value={c}>
+                            {labelCondition(c, lang)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Split 1 Copy out of an EXISTING set (quantity >= 2) */}
+            {initialSet && initialSet.quantity >= 2 && onSplitOne && (
+              <div className="mt-3 bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-950">
+                  <Scissors className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                  <span>{t('splitOneTitle', lang)}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={splitOneTarget}
+                    onChange={(e) => setSplitOneTarget(e.target.value as LegoCondition)}
+                    className="flex-1 min-w-[140px] px-2.5 py-1.5 border border-sky-300 rounded-xl text-xs bg-white"
+                  >
+                    {CONDITIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {labelCondition(c, lang)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={splittingOne}
+                    onClick={handleSplitOneClick}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold disabled:opacity-60 shrink-0"
+                  >
+                    {splittingOne ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Scissors className="w-3.5 h-3.5" />
+                    )}
+                    <span>{splittingOne ? t('splitting', lang) : t('splitOneBtn', lang)}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {condition === 'Sold' && (
               <div className="mt-3 bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -756,11 +929,14 @@ export function SetFormModal({
             </div>
           </div>
 
-          {/* Footer Buttons */}
-          <div className="flex items-center justify-between pt-3 border-t border-slate-100 gap-3">
+        </form>
+
+        {/* Pinned Sticky Bottom Footer (always accessible without scrolling!) */}
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3 pb-safe border-t border-slate-200/80 bg-slate-50/90 shrink-0 gap-2.5">
+          <div className="flex items-center gap-1.5">
             {initialSet && onDelete ? (
               confirmDelete ? (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={async () => {
@@ -769,52 +945,52 @@ export function SetFormModal({
                     }}
                     className="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
                   >
-                    Confirm Delete
+                    {t('confirmDelete', lang)}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="px-2.5 py-2 text-xs text-slate-500 hover:text-slate-800"
+                    className="px-2 py-2 text-xs text-slate-500 hover:text-slate-800"
                   >
-                    Cancel
+                    {t('cancel', lang)}
                   </button>
                 </div>
               ) : (
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-semibold"
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-semibold"
                 >
                   <Trash2 className="w-4 h-4" />
-                  <span>Delete</span>
+                  <span className="hidden sm:inline">{t('delete', lang)}</span>
                 </button>
               )
-            ) : (
-              <div />
-            )}
+            ) : null}
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-5 py-2 rounded-xl bg-[#D01012] hover:bg-[#b50e10] text-white text-sm font-semibold shadow-xs disabled:opacity-60"
-              >
-                {saving
-                  ? t('saving', lang)
-                  : initialSet
-                  ? t('saveChanges', lang)
-                  : t('addToVault', lang)}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50"
+            >
+              {t('cancel', lang)}
+            </button>
           </div>
-        </form>
+
+          <button
+            type="submit"
+            form="lego-set-form"
+            disabled={saving}
+            className="flex-1 sm:flex-none sm:min-w-[160px] px-5 py-2.5 rounded-xl bg-[#D01012] hover:bg-[#b50e10] text-white text-sm font-bold shadow-xs disabled:opacity-60 text-center"
+          >
+            {saving
+              ? t('saving', lang)
+              : initialSet
+              ? t('saveChanges', lang)
+              : !initialSet && splitOnAdd && parsedTotalQty >= 2
+              ? `${t('addToVault', lang)} (${firstGroupQty} + ${clampedSecondQty})`
+              : t('addToVault', lang)}
+          </button>
+        </div>
       </div>
     </div>
   );

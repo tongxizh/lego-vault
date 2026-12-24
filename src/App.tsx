@@ -152,6 +152,18 @@ export default function App() {
     void refreshData();
   }, []);
 
+  // Lock background page scroll on iPhone/desktop whenever any modal is open
+  useEffect(() => {
+    const anyModalOpen = formOpen || importOpen || settingsOpen;
+    if (anyModalOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [formOpen, importOpen, settingsOpen]);
+
   const uniqueStores = useMemo(
     () => Array.from(new Set(sets.map((s) => s.store).filter(Boolean))).sort(),
     [sets]
@@ -277,6 +289,41 @@ export default function App() {
   async function handleSaveSet(input: LegoSetInput) {
     await saveSet(input);
     await refreshData(true);
+  }
+
+  async function handleSaveMany(inputs: LegoSetInput[]) {
+    await bulkInsertSets(inputs);
+    await refreshData(true);
+  }
+
+  async function handleSplitOneCopy(original: LegoSet, newCondition: LegoCondition) {
+    if (original.quantity < 2) return;
+    const { id: _ignoredId, created_at: _c, updated_at: _u, ...base } = original;
+    const prefersNew = newCondition === 'Sealed (MISB)' || newCondition === 'Wishlist';
+    const nextEffMarket = prefersNew
+      ? original.market_price_new ?? original.market_price_used ?? original.market_price
+      : original.market_price_used ?? original.market_price_new ?? original.market_price;
+
+    await saveSet({
+      ...original,
+      quantity: original.quantity - 1,
+    });
+    await saveSet({
+      ...base,
+      quantity: 1,
+      condition: newCondition,
+      market_price: nextEffMarket,
+    });
+    await refreshData(true);
+    setRefreshMsg(
+      lang === 'zh'
+        ? `已将 #${original.set_number} 拆出 1 盒为「${labelCondition(newCondition, lang)}」（原记录剩余 ×${
+            original.quantity - 1
+          }）`
+        : `Split 1 copy of #${original.set_number} as ${newCondition} (${
+            original.quantity - 1
+          } remaining).`
+    );
   }
 
   async function handleDeleteSet(id: string) {
@@ -1120,6 +1167,8 @@ export default function App() {
           lang={lang}
           onClose={() => setFormOpen(false)}
           onSave={handleSaveSet}
+          onSaveMany={handleSaveMany}
+          onSplitOne={handleSplitOneCopy}
           onDelete={handleDeleteSet}
           onOpenSettings={() => setSettingsOpen(true)}
         />
