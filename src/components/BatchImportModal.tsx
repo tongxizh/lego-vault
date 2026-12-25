@@ -30,7 +30,7 @@ import {
   type ParsedImportRow,
 } from '../lib/orderParser';
 import { lookupSetOnRebrickable } from '../lib/rebrickable';
-import { labelCategory, labelCondition, t, type Lang } from '../lib/i18n';
+import { labelCategory, labelCondition, labelStore, t, type Lang } from '../lib/i18n';
 
 type ImportTab = 'order' | 'quick' | 'csv';
 
@@ -412,7 +412,7 @@ export function BatchImportModal({
               >
                 {US_STORE_PRESETS.map((st) => (
                   <option key={st} value={st}>
-                    {st}
+                    {labelStore(st, lang)}
                   </option>
                 ))}
               </select>

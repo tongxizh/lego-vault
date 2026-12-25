@@ -19,7 +19,7 @@ import {
   getConditionBadgeClass,
 } from '../lib/format';
 import { getMarketPriceLinks } from '../lib/marketLinks';
-import { labelCategory, labelCondition, t, type Lang } from '../lib/i18n';
+import { labelCategory, labelCondition, labelStore, t, type Lang } from '../lib/i18n';
 
 type TableSortCol =
   | 'set'
@@ -567,7 +567,7 @@ export function SetTable({
                       </span>
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
-                      <div className="font-medium text-slate-800">{set.store}</div>
+                      <div className="font-medium text-slate-800">{labelStore(set.store, lang)}</div>
                       <div className="text-[11px] text-slate-400">
                         {set.purchase_date || t('dateUnknown', lang)}
                       </div>

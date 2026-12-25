@@ -9,9 +9,10 @@ Built with **React + TypeScript + Tailwind CSS v4 + Supabase (PostgreSQL) + Verc
 ## Key Features
 
 ### Inventory, Purchase Ledger & Duplicate Protection
-- **Complete Set Tracking**: Set number, official name, theme, release year, piece count, box art, acquisition category (`Purchase`, `GWP`, `Insiders Reward`, `Gift`, `Promo / Polybag`), quantity, condition (`Sealed (MISB)`, `Built`, `In Progress`, `Disassembled`, `Wishlist`, `Sold`, `Gifted / Lost`), store, optional **"Not sure"** purchase date, paid price (USD), official MSRP, sold price/date, location, and notes.
+- **Complete Set Tracking**: Set number, official name, theme, release year, piece count, box art, acquisition category (`Purchase`, `GWP`, `Insiders Reward`, `Gift`, `Promo / Polybag`), quantity, condition (`Sealed (MISB)`, `Built`, `In Progress`, `Disassembled`, `Wishlist`, `Sold`, `Gifted / Lost`), store (including `China Online Stores` / 国内网购), optional **"Not sure"** purchase date, paid price (USD), official MSRP, sold price/date, location, and notes.
+- **Mixed-Condition Copy Splitting**: Buying `Quantity >= 2` lets you split copies into separate conditions right on entry (e.g., `1 Built + 2 Sealed`), and editing any multi-copy set includes a **Split 1 Copy** button when you open one box later.
 - **Duplicate Purchase Warning**: Entering a set number that already exists in your vault immediately displays an amber warning listing your existing copies (condition, store, date, paid price) to prevent accidental duplicate buys.
-- **Three Views + Sortable Table Headers**: Switch seamlessly on both **mobile and desktop** between **Detailed Cards**, **Photo Gallery Wall** (2-col on mobile, up to 6-col on desktop), and **Compact List / Sortable Data Table** (click any header like `YEAR`, `PIECES`, `PAID`, `NEW MARKET`, `BUILT / USED`, or `ROI` to sort). Clicking any set photo or title opens its detail modal directly.
+- **Three Views + Multi-Column Sortable Table**: Switch seamlessly on both **mobile and desktop** between **Detailed Cards**, **Photo Gallery Wall** (2-col on mobile, up to 6-col on desktop), and **Compact List / Sortable Data Table** (supports SQL-style multi-column sorting via `Shift+Click` or the `+ Then by` bar across `YEAR`, `SET #`, `PIECES`, `PAID`, `NEW MARKET`, `BUILT / USED`, and `ROI`). Clicking any set photo or title opens its detail modal directly.
 - **1-Tap Quick Filters & Bilingual UI (`中文 / EN`)**: Always-visible horizontally scrollable filter pills (`All`, `⭐ Watched`, `🎁 GWP / Free`, `Sealed`, `Built`, `In Progress`, `Disassembled`, `Wishlist`, `Sold`) plus an instant Chinese / English UI toggle.
 
 ### 3-in-1 Smart Batch Importer
@@ -30,7 +31,14 @@ Click **Import** in the top bar to add sets in bulk without manual CSV formattin
 - **Manual Research Links**: Every set also links directly to BrickLink Price Guide, BrickEconomy, eBay Sold Listings, and LEGO.com.
 
 ### Data Scientist Analytics & Portability
-- **Rigorous Priced-Only P&L**: The `Est. Market Value` KPI computes gain and ROI strictly on priced sets against their own cost basis (never diluted by unpriced sets), alongside `Avg / paid box` (excluding `$0` GWPs), **GWP Bonus Value**, **Sold Realized P&L**, Store / Theme / Annual ledgers, Top ROI, and Best `¢/piece` rankings.
+- **Interactive Recharts Analytics Dashboard (Lazy-Loaded)**:
+  1. **Annual & Cumulative Spend**: Yearly spend bars overlaid with cumulative total investment curve.
+  2. **Collection Status & Build Backlog Donut**: Toggle between **By Boxes** and **By Bricks** to track Sealed (MISB) backlog vs. Built progress.
+  3. **Top Themes: Cost vs. Est. Market Value**: Grouped horizontal comparison across your top themes with unrealized P&L tooltips.
+  4. **Price vs. Piece Count Efficiency Scatter Plot**: Plots every paid set against LEGO's classic **10¢/brick** dashed benchmark line.
+  5. **MSRP Discount & Deal Hunter Score**: Tracks total dollars saved vs. Official MSRP, average % discount, and Top 5 best deals.
+  6. **Spending by Store Donut + Ranked Share**: Includes a 1-click **Unify China Stores** cleanup helper for merging fragmented entries into `China Online Stores`.
+- **Rigorous Priced-Only P&L & Leaderboards**: `Est. Market Value` computes gain and ROI strictly on priced sets against their own cost basis (never diluted by unpriced sets), alongside `Avg / paid box` (excluding `$0` GWPs), **GWP Bonus Value**, **Sold Realized P&L**, Top 5 ROI Performers, and Top 5 Best `¢/piece` Deals.
 - **SQL & CSV Ready**: Export CSV (for `pandas.read_csv()` / Excel) or full JSON backup anytime, or query the PostgreSQL views directly in Supabase (`v_lego_portfolio_summary`, `v_lego_realized_pnl`, `v_lego_spend_by_store`, `v_lego_spend_by_theme`, `v_lego_by_category`).
 
 ---
@@ -44,7 +52,7 @@ Click **Import** in the top bar to add sets in bulk without manual CSV formattin
 ├── src/
 │   ├── App.tsx                 # Main layout, quick filters, optimistic watch, batch actions
 │   ├── types.ts                # Core LEGO models & condition-aware market price helper
-│   ├── components/             # DashboardStats, SetCard, SetGallery, SetTable, SetFormModal, BatchImportModal, SettingsModal
+│   ├── components/             # DashboardStats, AnalyticsDashboard (Recharts), SetCard, SetGallery, SetTable, SetFormModal, BatchImportModal, SettingsModal
 │   └── lib/                    # storage (LocalStorage/Supabase), orderParser (PDF/Text/Quick/CSV), rebrickable, marketPrice, i18n, format
 ├── supabase/
 │   ├── schema.sql              # Full PostgreSQL schema, RLS policies, and analytical views (for fresh setup)

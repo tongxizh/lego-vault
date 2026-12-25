@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Cloud,
@@ -23,6 +23,7 @@ import {
   CATEGORIES,
   CONDITIONS,
   getEffectiveMarketPrice,
+  isFragmentedChinaStore,
   isFreeCategory,
   type LegoCategory,
   type LegoCondition,
@@ -48,6 +49,7 @@ import {
   getSavedLang,
   labelCategory,
   labelCondition,
+  labelStore,
   saveLang,
   t,
   type Lang,
@@ -59,6 +61,8 @@ import { SetTable } from './components/SetTable';
 import { SetFormModal } from './components/SetFormModal';
 import { SettingsModal } from './components/SettingsModal';
 import { BatchImportModal } from './components/BatchImportModal';
+
+const AnalyticsDashboard = lazy(() => import('./components/AnalyticsDashboard'));
 
 type ActiveTab = 'collection' | 'analytics';
 type ViewMode = 'grid' | 'gallery' | 'table';
@@ -454,6 +458,35 @@ export default function App() {
     await refreshData(true);
   }
 
+  async function handleNormalizeChinaStores() {
+    const targets = sets.filter((s) => isFragmentedChinaStore(s.store));
+    if (targets.length === 0) return;
+
+    // Optimistic UI update
+    const targetIds = new Set(targets.map((s) => s.id));
+    setSets((prev) =>
+      prev.map((s) => (targetIds.has(s.id) ? { ...s, store: 'China Online Stores' } : s))
+    );
+
+    try {
+      for (const s of targets) {
+        await saveSet({
+          ...s,
+          store: 'China Online Stores',
+        });
+      }
+      await refreshData(true);
+      setRefreshMsg(
+        lang === 'zh'
+          ? `已将 ${targets.length} 条记录的购买渠道统一合并为「国内网购 / 带回 (China Online Stores)」！`
+          : `Unified ${targets.length} record(s) into "China Online Stores"!`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to unify store names.');
+      await refreshData(true);
+    }
+  }
+
   async function handleAutoFillMissing() {
     if (missingMetaSets.length === 0 || backfilling) return;
     setBackfilling(true);
@@ -753,11 +786,24 @@ export default function App() {
         )}
 
         {activeTab === 'analytics' ? (
-          <DashboardStats sets={sets} compact={false} lang={lang} />
+          <Suspense
+            fallback={
+              <div className="py-16 flex items-center justify-center gap-2 text-sm text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin text-[#D01012]" />
+                <span>{lang === 'zh' ? '正在加载交互式数据看板...' : 'Loading interactive charts...'}</span>
+              </div>
+            }
+          >
+            <AnalyticsDashboard
+              sets={sets}
+              lang={lang}
+              onNormalizeChinaStores={handleNormalizeChinaStores}
+            />
+          </Suspense>
         ) : (
           <>
             {/* Compact KPI Overview */}
-            <DashboardStats sets={sets} compact={true} lang={lang} />
+            <DashboardStats sets={sets} lang={lang} />
 
             {/* Search, 1-Tap Quick Filter Pills, & Sort Toolbar */}
             <div className="bg-white rounded-2xl border border-slate-200/80 p-3 sm:p-3.5 shadow-xs space-y-2.5">
@@ -958,7 +1004,7 @@ export default function App() {
                       onClick={() => setStoreFilter('ALL')}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-medium"
                     >
-                      {t('store', lang)}: {storeFilter} <X className="w-3 h-3" />
+                      {t('store', lang)}: {labelStore(storeFilter, lang)} <X className="w-3 h-3" />
                     </button>
                   )}
                   {themeFilter !== 'ALL' && (
@@ -998,7 +1044,7 @@ export default function App() {
                       <option value="ALL">{t('allStores', lang)}</option>
                       {uniqueStores.map((st) => (
                         <option key={st} value={st}>
-                          {st}
+                          {labelStore(st, lang)}
                         </option>
                       ))}
                     </select>

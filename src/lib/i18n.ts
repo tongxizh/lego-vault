@@ -40,6 +40,11 @@ export function labelCategory(cat: LegoCategory, lang: Lang): string {
   return lang === 'zh' ? CATEGORY_ZH[cat] || cat : cat;
 }
 
+export function labelStore(store: string, lang: Lang): string {
+  if (lang === 'zh' && store === 'China Online Stores') return '国内网购 / 带回';
+  return store;
+}
+
 const DICT = {
   // Header & Nav
   subtitle: { en: 'Personal LEGO Inventory & Value Ledger', zh: '个人乐高收藏与价值账本' },
@@ -151,9 +156,45 @@ const DICT = {
   spendByStoreDesc: { en: 'Where your LEGO budget goes (owned sets)', zh: '在库乐高的购买渠道占比' },
   collectionByTheme: { en: 'Collection by Theme', zh: '各系列收藏与估值' },
   collectionByThemeDesc: { en: 'Cost basis vs. estimated market value', zh: '买入成本 vs 估算市值' },
-  annualLedger: { en: 'Annual Purchase Ledger', zh: '年度剁手账本' },
-  annualLedgerDesc: { en: 'Total USD spent grouped by purchase year', zh: '按购买年份统计美元总花费' },
+  annualLedger: { en: 'Annual & Cumulative Spend', zh: '年度消费与累计投入趋势' },
+  annualLedgerDesc: {
+    en: 'Yearly spend (bars) overlaid with cumulative total investment (line)',
+    zh: '柱状图看每年新花金额，折线面积图看历史累计总投入',
+  },
   unknownDateYear: { en: 'Date Unknown', zh: '日期未知' },
+  backlogTitle: { en: 'Collection Status & Build Backlog', zh: '收藏状态与待拼堆积进度' },
+  backlogDesc: {
+    en: 'Track sealed backlog vs. built display across boxes or total bricks',
+    zh: '一键切换「盒数」或「砖块数」，直观掌握待拼堆积比例',
+  },
+  byBoxes: { en: 'By Boxes', zh: '按盒数' },
+  byBricks: { en: 'By Bricks', zh: '按砖块数' },
+  themeCompareTitle: { en: 'Top Themes: Cost vs. Est. Market Value', zh: '主力系列：买入成本 vs 估算市值' },
+  themeCompareDesc: {
+    en: 'Grouped comparison of paid cost vs. current valuation across top themes',
+    zh: '并排对比核心系列的买入成本与当前估算现值，一眼看清升值主力',
+  },
+  scatterTitle: { en: 'Price vs. Piece Count Efficiency', zh: '价格 vs 零件数性价比散点图' },
+  scatterDesc: {
+    en: 'Each dot is an owned paid set; dashed line = 10¢/brick LEGO benchmark',
+    zh: '每个圆点代表一盒付费套装，虚线为乐高经典 10美分/砖 基准线（线下更划算）',
+  },
+  msrpSavingsTitle: { en: 'MSRP Discount & Deal Hunter Score', zh: '砍价战绩：对比官价 MSRP 省了多少' },
+  msrpSavingsDesc: {
+    en: 'Savings calculated across owned paid sets with recorded Official MSRP',
+    zh: '针对有官方原价 MSRP 记录的付费套装，统计真实折扣与省钱神单',
+  },
+  totalSavedVsMsrp: { en: 'Total Saved vs. MSRP', zh: '累计比官价节省' },
+  avgDiscountOff: { en: 'avg off MSRP', zh: '平均省下官价' },
+  topDealsTitle: { en: 'Top 5 Best Discounts', zh: '折扣力度 TOP 5 神单' },
+  noMsrpHint: {
+    en: 'Add Official MSRP to sets (or click Auto-Fill) to track your deal savings.',
+    zh: '给套装补充官方原价 MSRP（或点自动补全）后即可统计砍价战绩。',
+  },
+  mergeChinaStoresBtn: {
+    en: 'Unify China stores into "China Online Stores"',
+    zh: '一键合并国内渠道为「China Online Stores」',
+  },
   topRoiTitle: { en: 'Top ROI Performers', zh: '涨幅最高 TOP 5' },
   topRoiDesc: { en: 'Sets with highest market gain vs. your purchase price', zh: '相对买入价升值幅度最高' },
   bestCppTitle: { en: 'Best Price-per-Piece Deals', zh: '单砖性价比 TOP 5' },
