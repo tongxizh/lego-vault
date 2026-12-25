@@ -21,7 +21,7 @@ import {
   getConditionBadgeClass,
 } from '../lib/format';
 import { getMarketPriceLinks } from '../lib/marketLinks';
-import { labelCategory, labelCondition, t, type Lang } from '../lib/i18n';
+import { labelCategory, labelCondition, labelStore, t, type Lang } from '../lib/i18n';
 
 interface SetCardProps {
   set: LegoSet;
@@ -354,7 +354,7 @@ export function SetCard({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1">
             <Store className="w-3.5 h-3.5 text-slate-400" />
-            {set.store}
+            {labelStore(set.store, lang)}
           </span>
           <span className="inline-flex items-center gap-1">
             <Calendar className="w-3.5 h-3.5 text-slate-400" />

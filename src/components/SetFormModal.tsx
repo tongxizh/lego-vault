@@ -25,7 +25,7 @@ import { getMarketPriceLinks, normalizeSetNumber } from '../lib/marketLinks';
 import { lookupSetOnRebrickable } from '../lib/rebrickable';
 import { fetchLiveMarketPrice } from '../lib/marketPrice';
 import { formatUSD } from '../lib/format';
-import { labelCategory, labelCondition, t, type Lang } from '../lib/i18n';
+import { labelCategory, labelCondition, labelStore, t, type Lang } from '../lib/i18n';
 
 interface SetFormModalProps {
   initialSet: LegoSet | null;
@@ -597,7 +597,7 @@ export function SetFormModal({
                 >
                   {US_STORE_PRESETS.map((s) => (
                     <option key={s} value={s}>
-                      {s}
+                      {labelStore(s, lang)}
                     </option>
                   ))}
                 </select>

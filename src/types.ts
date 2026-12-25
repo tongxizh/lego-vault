@@ -73,6 +73,7 @@ export const US_STORE_PRESETS = [
   'Costco',
   'Target',
   'Walmart',
+  'China Online Stores',
   'Barnes & Noble',
   'BrickLink',
   'eBay',
@@ -129,6 +130,12 @@ export function isFreeCategory(category: LegoCategory | undefined): boolean {
 
 export function isActiveOwnedCondition(condition: LegoCondition): boolean {
   return condition !== 'Wishlist' && condition !== 'Sold' && condition !== 'Gifted / Lost';
+}
+
+export function isFragmentedChinaStore(store: string): boolean {
+  const trimmed = store.trim();
+  if (!trimmed || trimmed === 'China Online Stores') return false;
+  return /china|国内|淘宝|京东|拼多多|天猫|闲鱼|小红书/i.test(trimmed);
 }
 
 /**
