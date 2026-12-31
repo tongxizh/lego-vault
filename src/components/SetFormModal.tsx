@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   ExternalLink,
   Loader2,
   RefreshCw,
@@ -15,6 +16,7 @@ import {
   CONDITIONS,
   THEME_PRESETS,
   US_STORE_PRESETS,
+  isFragmentedChinaStore,
   isFreeCategory,
   type LegoCategory,
   type LegoCondition,
@@ -24,6 +26,15 @@ import {
 import { getMarketPriceLinks, normalizeSetNumber } from '../lib/marketLinks';
 import { lookupSetOnRebrickable } from '../lib/rebrickable';
 import { fetchLiveMarketPrice } from '../lib/marketPrice';
+import {
+  SUPPORTED_CURRENCIES,
+  convertForeignToUsd,
+  fetchUsdFxRate,
+  getCurrencyMeta,
+  mergeOriginalCurrencyNote,
+  type FxRateResult,
+  type SupportedCurrency,
+} from '../lib/fx';
 import { formatUSD } from '../lib/format';
 import { labelCategory, labelCondition, labelStore, t, type Lang } from '../lib/i18n';
 
@@ -127,6 +138,14 @@ export function SetFormModal({
   const [location, setLocation] = useState(initialSet?.location ?? '');
   const [notes, setNotes] = useState(initialSet?.notes ?? '');
 
+  // Multi-currency input helper (converts foreign amount -> canonical USD on entry; market prices stay USD)
+  const [inputCurrency, setInputCurrency] = useState<SupportedCurrency>('USD');
+  const [foreignAmount, setForeignAmount] = useState<string>('');
+  const foreignAmountRef = useRef<string>('');
+  const [fxRate, setFxRate] = useState<FxRateResult | null>(null);
+  const [loadingFx, setLoadingFx] = useState(false);
+  const [saveOrigCurrencyNote, setSaveOrigCurrencyNote] = useState(true);
+
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupMsg, setLookupMsg] = useState<{ type: 'error' | 'info' | 'success'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -150,6 +169,68 @@ export function SetFormModal({
   const isCustomStore =
     store === 'Other' ||
     !US_STORE_PRESETS.includes(store as (typeof US_STORE_PRESETS)[number]);
+
+  const isChinaStoreSelected =
+    store === 'China Online Stores' ||
+    isFragmentedChinaStore(store) ||
+    (isCustomStore && isFragmentedChinaStore(customStore));
+
+  // Fetch live or purchase-date historical FX rate whenever foreign currency or purchase date changes
+  useEffect(() => {
+    if (inputCurrency === 'USD') {
+      setFxRate(null);
+      setLoadingFx(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingFx(true);
+    const effectiveDate = dateNotSure ? null : purchaseDate;
+    fetchUsdFxRate(inputCurrency, effectiveDate)
+      .then((res) => {
+        if (cancelled) return;
+        setFxRate(res);
+        setLoadingFx(false);
+        const latestForeign = foreignAmountRef.current;
+        const amt = Number(latestForeign);
+        if (latestForeign.trim() !== '' && Number.isFinite(amt) && amt >= 0) {
+          setPurchasePrice(String(convertForeignToUsd(amt, res)));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadingFx(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inputCurrency, purchaseDate, dateNotSure]);
+
+  function handleForeignAmountChange(val: string) {
+    foreignAmountRef.current = val;
+    setForeignAmount(val);
+    if (val.trim() === '') {
+      setPurchasePrice('');
+      return;
+    }
+    const amt = Number(val);
+    if (fxRate && Number.isFinite(amt) && amt >= 0) {
+      setPurchasePrice(String(convertForeignToUsd(amt, fxRate)));
+    }
+  }
+
+  async function handleRefreshFx() {
+    if (inputCurrency === 'USD' || loadingFx) return;
+    setLoadingFx(true);
+    try {
+      const res = await fetchUsdFxRate(inputCurrency, dateNotSure ? null : purchaseDate, true);
+      setFxRate(res);
+      const amt = Number(foreignAmount);
+      if (foreignAmount.trim() !== '' && Number.isFinite(amt) && amt >= 0) {
+        setPurchasePrice(String(convertForeignToUsd(amt, res)));
+      }
+    } finally {
+      setLoadingFx(false);
+    }
+  }
 
   const marketLinks = setNumber.trim() ? getMarketPriceLinks(setNumber, name) : [];
 
@@ -262,6 +343,16 @@ export function SetFormModal({
       parsedMarket !== initialSet?.market_price;
 
     const finalStore = isCustomStore && customStore.trim() ? customStore.trim() : store;
+    const parsedForeignAmt = Number(foreignAmount);
+    const finalNotes =
+      saveOrigCurrencyNote &&
+      inputCurrency !== 'USD' &&
+      fxRate &&
+      foreignAmount.trim() !== '' &&
+      Number.isFinite(parsedForeignAmt) &&
+      parsedForeignAmt > 0
+        ? mergeOriginalCurrencyNote(notes.trim(), inputCurrency, parsedForeignAmt, fxRate.perUsd)
+        : notes.trim();
 
     const makePayloadForCondition = (
       targetCondition: LegoCondition,
@@ -305,7 +396,7 @@ export function SetFormModal({
         quantity: targetQty,
         condition: targetCondition,
         location: location.trim(),
-        notes: notes.trim(),
+        notes: finalNotes,
       };
     };
 
@@ -574,10 +665,24 @@ export function SetFormModal({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  {t('pricePaidLabel', lang)}
-                  {isFreeCategory(category) ? ' · 0' : ' *'}
-                </label>
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <label className="block text-xs font-medium text-slate-700">
+                    {t('pricePaidLabel', lang)}
+                    {isFreeCategory(category) ? ' · 0' : ' *'}
+                  </label>
+                  <select
+                    value={inputCurrency}
+                    onChange={(e) => setInputCurrency(e.target.value as SupportedCurrency)}
+                    aria-label={t('currencyLabel', lang)}
+                    className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  >
+                    {SUPPORTED_CURRENCIES.map((cur) => (
+                      <option key={cur.code} value={cur.code}>
+                        {cur.code} ({cur.symbol})
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <input
                   type="number"
                   step="0.01"
@@ -609,7 +714,19 @@ export function SetFormModal({
                       ? store
                       : 'Other'
                   }
-                  onChange={(e) => setStore(e.target.value)}
+                  onChange={(e) => {
+                    const nextStore = e.target.value;
+                    setStore(nextStore);
+                    // Convenience: when adding a new set from China Online Stores with empty price, auto-switch to CNY
+                    if (
+                      nextStore === 'China Online Stores' &&
+                      (!initialSet || promotingFromWishlist) &&
+                      inputCurrency === 'USD' &&
+                      !purchasePrice.trim()
+                    ) {
+                      setInputCurrency('CNY');
+                    }
+                  }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#D01012]"
                 >
                   {US_STORE_PRESETS.map((s) => (
@@ -667,6 +784,109 @@ export function SetFormModal({
                 />
               </div>
             </div>
+
+            {/* Smart 1-tap RMB hint when China store selected while currency is still USD */}
+            {isChinaStoreSelected && inputCurrency === 'USD' && !isFreeCategory(category) && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => setInputCurrency('CNY')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-semibold transition-colors"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                  <span>{t('fxChinaHint', lang)}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Multi-Currency Instant Converter Panel (converts foreign -> USD; market prices remain pure USD) */}
+            {inputCurrency !== 'USD' && (
+              <div className="mt-3 bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-950">
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                    <span>
+                      {t('foreignAmountLabel', lang)} ({getCurrencyMeta(inputCurrency).code})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-indigo-700">
+                    {loadingFx ? (
+                      <span className="inline-flex items-center gap-1">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        {lang === 'zh' ? '获取汇率中...' : 'Fetching FX...'}
+                      </span>
+                    ) : fxRate ? (
+                      <>
+                        <span className="font-mono font-semibold">
+                          1 USD = {fxRate.perUsd.toFixed(inputCurrency === 'JPY' ? 1 : 2)}{' '}
+                          {inputCurrency}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-white border border-indigo-200 text-[10px] font-medium">
+                          {!fxRate.isLive
+                            ? t('fxFallbackLabel', lang)
+                            : fxRate.isHistorical
+                            ? `${t('fxHistoricalLabel', lang)} · ${fxRate.rateDate}`
+                            : `${t('fxLiveLabel', lang)} · ${fxRate.rateDate}`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleRefreshFx()}
+                          className="p-1 rounded hover:bg-indigo-100 text-indigo-700"
+                          title={lang === 'zh' ? '刷新汇率' : 'Refresh FX rate'}
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-indigo-600">
+                      {getCurrencyMeta(inputCurrency).symbol}
+                    </span>
+                    <input
+                      type="number"
+                      step={inputCurrency === 'JPY' ? '1' : '0.01'}
+                      min="0"
+                      value={foreignAmount}
+                      onChange={(e) => handleForeignAmountChange(e.target.value)}
+                      placeholder={
+                        inputCurrency === 'CNY'
+                          ? lang === 'zh'
+                            ? '输入人民币实付金额，如 1999'
+                            : 'e.g., 1999 CNY'
+                          : `Amount in ${inputCurrency}`
+                      }
+                      className="w-full pl-8 pr-12 py-2 bg-white border border-indigo-300 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">
+                      {inputCurrency}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-indigo-200/80 text-xs">
+                    <span className="text-slate-500">
+                      {lang === 'zh' ? '自动折算入账 (USD)' : 'Converted Ledger (USD)'}
+                    </span>
+                    <span className="font-bold text-slate-900 text-sm">
+                      {purchasePrice.trim() ? formatUSD(Number(purchasePrice)) : '$0.00'}
+                    </span>
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-[11px] text-indigo-900 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={saveOrigCurrencyNote}
+                    onChange={(e) => setSaveOrigCurrencyNote(e.target.checked)}
+                    className="rounded border-indigo-300 text-indigo-600"
+                  />
+                  <span>{t('fxSaveOrigNote', lang)}</span>
+                </label>
+              </div>
+            )}
 
             {/* Split Mixed Conditions when ADDING quantity >= 2 */}
             {!initialSet && parsedTotalQty >= 2 && onSaveMany && (
