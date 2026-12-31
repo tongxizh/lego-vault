@@ -49,9 +49,11 @@ const DICT = {
   // Header & Nav
   subtitle: { en: 'Personal LEGO Inventory & Value Ledger', zh: '个人乐高收藏与价值账本' },
   collection: { en: 'Collection', zh: '收藏库存' },
+  wishlistTab: { en: 'Wishlist', zh: '心愿单' },
   analytics: { en: 'Analytics', zh: '数据看板' },
   importBtn: { en: 'Import', zh: '批量导入' },
   addSet: { en: 'Add Set', zh: '添加套装' },
+  addWishlist: { en: 'Add to Wishlist', zh: '添加心愿单' },
   cloud: { en: 'Cloud', zh: '云端' },
   local: { en: 'Local', zh: '本地' },
 
@@ -75,6 +77,8 @@ const DICT = {
   filters: { en: 'Filters', zh: '更多筛选' },
   hideArchived: { en: 'Hide Sold/Lost', zh: '隐藏已售/丢失' },
   hidingArchived: { en: 'Hiding Sold/Lost', zh: '已隐藏售出/丢失' },
+  showWishlistInCollection: { en: 'Include Wishlist', zh: '同时显示心愿单' },
+  showingWishlistInCollection: { en: 'Showing Wishlist', zh: '已混排显示心愿单' },
   allQuick: { en: 'All', zh: '全部' },
   gwpQuick: { en: 'GWP / Free', zh: '赠品 / $0' },
   watchedQuick: { en: 'Watched', zh: '已关注' },
@@ -284,6 +288,40 @@ const DICT = {
   importJson: { en: 'Import JSON Backup', zh: '导入 JSON 备份' },
   loadSamples: { en: 'Load Sample Sets', zh: '恢复示例数据' },
   clearLocal: { en: 'Clear Local Data', zh: '清空本地数据' },
+
+  // Wishlist & Series Checklist
+  myWishlistSubtab: { en: 'My Wishlist', zh: '我的心愿单' },
+  seriesChecklistSubtab: { en: 'Series Checklist', zh: '典藏系列图鉴' },
+  wishlistEmptyTitle: { en: 'Your Wishlist is empty', zh: '心愿单还是空的' },
+  wishlistEmptyDesc: {
+    en: 'Add retired grails (like #10182 Café Corner) or pick missing sets directly from Series Checklist.',
+    zh: '可以添加绝版梦中情盒（如 #10182 街角咖啡厅），或直接去「典藏系列图鉴」一键把缺的盒加入心愿单。',
+  },
+  wishlistModalAddTitle: { en: 'Add to Wishlist', zh: '添加到心愿单' },
+  wishlistModalEditTitle: { en: 'Edit Wishlist Set', zh: '编辑心愿单套装' },
+  wishlistModalSub: {
+    en: 'Look up official info & live New / Used market prices — no purchase details needed',
+    zh: '只需编号即可自动拉取官方盒图与最新未拆/二手市价，无需填购买信息',
+  },
+  markAsPurchased: { en: 'Got It! Move to Collection', zh: '已买到 → 转入库存' },
+  refreshWishlistPrices: { en: 'Refresh Wishlist Prices', zh: '刷新心愿单市价' },
+  estNewBudget: { en: 'Est. Sealed Total', zh: '全新未拆总估价' },
+  estUsedBudget: { en: 'Est. Used / Built Total', zh: '二手已拼总估价' },
+  alreadyOwnedWarn: {
+    en: 'You already own this set in your Collection!',
+    zh: '提醒：你的「收藏库存」里已经拥有这款乐高了！',
+  },
+  alreadyWishlistWarn: {
+    en: 'This set is already on your Wishlist.',
+    zh: '这款乐高已经在你的心愿单里了。',
+  },
+  seriesOwned: { en: 'Owned', zh: '已拥有' },
+  seriesInWishlist: { en: 'In Wishlist', zh: '心愿单' },
+  seriesMissing: { en: 'Missing', zh: '尚未拥有' },
+  seriesAutoSyncBadge: { en: 'Auto-Syncs Yearly', zh: '自动同步新款' },
+  seriesCuratedBadge: { en: 'Curated Line', zh: '精选收藏线' },
+  quickAddWishlist: { en: '+ Wishlist', zh: '+ 加入心愿单' },
+  addingWishlist: { en: 'Adding...', zh: '添加中...' },
 
   // Batch Import Modal
   batchImportTitle: { en: 'Smart Batch Import', zh: '智能批量导入' },

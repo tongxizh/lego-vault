@@ -5,6 +5,7 @@ import {
   Database,
   Gift,
   Grid2x2,
+  Heart,
   Languages,
   LayoutGrid,
   List,
@@ -61,10 +62,13 @@ import { SetTable } from './components/SetTable';
 import { SetFormModal } from './components/SetFormModal';
 import { SettingsModal } from './components/SettingsModal';
 import { BatchImportModal } from './components/BatchImportModal';
+import { WishlistView } from './components/WishlistView';
+import { WishlistModal } from './components/WishlistModal';
+import type { SeriesCatalogItem } from './lib/seriesCatalog';
 
 const AnalyticsDashboard = lazy(() => import('./components/AnalyticsDashboard'));
 
-type ActiveTab = 'collection' | 'analytics';
+type ActiveTab = 'collection' | 'wishlist' | 'analytics';
 type ViewMode = 'grid' | 'gallery' | 'table';
 type QuickPill = 'ALL' | 'WATCHED' | 'FREE_GWP' | LegoCondition;
 
@@ -101,12 +105,16 @@ export default function App() {
   const [storeFilter, setStoreFilter] = useState<string>('ALL');
   const [themeFilter, setThemeFilter] = useState<string>('ALL');
   const [hideArchived, setHideArchived] = useState(false);
+  const [includeWishlistInCollection, setIncludeWishlistInCollection] = useState(false);
   const [sortBy, setSortBy] = useState<SortField>('purchase_date_desc');
   const [showFilters, setShowFilters] = useState(false);
 
   // Modals
   const [formOpen, setFormOpen] = useState(false);
   const [editingSet, setEditingSet] = useState<LegoSet | null>(null);
+  const [promotingFromWishlist, setPromotingFromWishlist] = useState(false);
+  const [wishlistModalOpen, setWishlistModalOpen] = useState(false);
+  const [editingWishlistSet, setEditingWishlistSet] = useState<LegoSet | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -158,7 +166,7 @@ export default function App() {
 
   // Lock background page scroll on iPhone/desktop whenever any modal is open
   useEffect(() => {
-    const anyModalOpen = formOpen || importOpen || settingsOpen;
+    const anyModalOpen = formOpen || wishlistModalOpen || importOpen || settingsOpen;
     if (anyModalOpen) {
       const prev = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
@@ -166,11 +174,21 @@ export default function App() {
         document.body.style.overflow = prev;
       };
     }
-  }, [formOpen, importOpen, settingsOpen]);
+  }, [formOpen, wishlistModalOpen, importOpen, settingsOpen]);
+
+  const collectionSets = useMemo(
+    () => sets.filter((s) => s.condition !== 'Wishlist'),
+    [sets]
+  );
+
+  const wishlistCount = useMemo(
+    () => sets.filter((s) => s.condition === 'Wishlist').length,
+    [sets]
+  );
 
   const uniqueStores = useMemo(
-    () => Array.from(new Set(sets.map((s) => s.store).filter(Boolean))).sort(),
-    [sets]
+    () => Array.from(new Set(collectionSets.map((s) => s.store).filter(Boolean))).sort(),
+    [collectionSets]
   );
 
   const uniqueThemes = useMemo(
@@ -183,11 +201,11 @@ export default function App() {
     [sets]
   );
 
-  // Live counts for 1-tap Quick Filter Pills
+  // Live counts for 1-tap Quick Filter Pills (strictly scoped to Collection, excluding Wishlist)
   const quickCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: sets.length, WATCHED: 0, FREE_GWP: 0 };
+    const counts: Record<string, number> = { ALL: collectionSets.length, WATCHED: 0, FREE_GWP: 0 };
     for (const c of CONDITIONS) counts[c] = 0;
-    for (const s of sets) {
+    for (const s of collectionSets) {
       counts[s.condition] = (counts[s.condition] ?? 0) + 1;
       if (s.is_watched) counts.WATCHED++;
       if (isFreeCategory(s.category) || s.purchase_price === 0) {
@@ -195,7 +213,7 @@ export default function App() {
       }
     }
     return counts;
-  }, [sets]);
+  }, [collectionSets]);
 
   function selectQuickPill(pill: QuickPill) {
     setQuickPill(pill);
@@ -211,6 +229,10 @@ export default function App() {
   const filteredSets = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = sets.filter((s) => {
+      // Strictly separate Wishlist from Collection unless user explicitly toggles Include Wishlist
+      if (s.condition === 'Wishlist' && !includeWishlistInCollection && conditionFilter !== 'Wishlist') {
+        return false;
+      }
       if (quickPill === 'WATCHED' && !s.is_watched) return false;
       if (quickPill === 'FREE_GWP' && !isFreeCategory(s.category) && s.purchase_price > 0) {
         return false;
@@ -285,6 +307,7 @@ export default function App() {
     conditionFilter,
     categoryFilter,
     hideArchived,
+    includeWishlistInCollection,
     storeFilter,
     themeFilter,
     sortBy,
@@ -381,15 +404,14 @@ export default function App() {
     }
   }
 
-  async function handleRefreshWatchedPrices() {
-    const watchedSets = sets.filter((s) => s.is_watched);
-    if (watchedSets.length === 0 || refreshingWatched) return;
+  async function handleRefreshPricesBatch(targetSets: LegoSet[], labelEn: string, labelZh: string) {
+    if (targetSets.length === 0 || refreshingWatched) return;
 
     setRefreshingWatched(true);
     setRefreshMsg(null);
 
     // Deduplicate API lookups by set_number
-    const uniqueNums = Array.from(new Set(watchedSets.map((s) => s.set_number.trim())));
+    const uniqueNums = Array.from(new Set(targetSets.map((s) => s.set_number.trim())));
     setRefreshProgress({ done: 0, total: uniqueNums.length });
 
     const today = new Date().toISOString().slice(0, 10);
@@ -419,7 +441,7 @@ export default function App() {
     }
 
     let updatedRows = 0;
-    for (const s of watchedSets) {
+    for (const s of targetSets) {
       const hit = cache.get(s.set_number.trim());
       if (!hit) continue;
       const nextNew = hit.newPrice ?? s.market_price_new;
@@ -447,10 +469,92 @@ export default function App() {
     } else {
       setRefreshMsg(
         lang === 'zh'
-          ? `已刷新 ${updatedRows} / ${watchedSets.length} 套关注乐高的最新市价（BrickVault + BrickOwl）！`
-          : `Refreshed live market prices for ${updatedRows} of ${watchedSets.length} watched set(s)!`
+          ? `已刷新 ${updatedRows} / ${targetSets.length} 套${labelZh}的最新市价（BrickVault + BrickOwl）！`
+          : `Refreshed live market prices for ${updatedRows} of ${targetSets.length} ${labelEn} set(s)!`
       );
     }
+  }
+
+  async function handleRefreshWatchedPrices() {
+    const watchedSets = collectionSets.filter((s) => s.is_watched);
+    await handleRefreshPricesBatch(watchedSets, 'watched', '关注乐高');
+  }
+
+  async function handleRefreshWishlistPrices() {
+    const wishlistSets = sets.filter((s) => s.condition === 'Wishlist');
+    await handleRefreshPricesBatch(wishlistSets, 'wishlist', '心愿单乐高');
+  }
+
+  async function handleQuickAddToWishlist(item: SeriesCatalogItem) {
+    const today = new Date().toISOString().slice(0, 10);
+    let imageUrl = item.image_url;
+    let pieces = item.pieces;
+    let releaseYear = item.release_year;
+    let name = item.name;
+    let retailPrice: number | null = null;
+    let marketNew: number | null = null;
+    let marketUsed: number | null = null;
+    let priceSource = '';
+
+    // Enrich missing box art/MSRP and live New/Used market prices in parallel
+    const [rbRes, mpRes] = await Promise.allSettled([
+      !imageUrl ? lookupSetOnRebrickable(item.set_number) : Promise.resolve(null),
+      fetchLiveMarketPrice(item.set_number),
+    ]);
+
+    if (rbRes.status === 'fulfilled' && rbRes.value) {
+      imageUrl = rbRes.value.image_url || imageUrl;
+      pieces = rbRes.value.pieces ?? pieces;
+      releaseYear = rbRes.value.release_year ?? releaseYear;
+      name = rbRes.value.name || name;
+      retailPrice = rbRes.value.retail_price_usd ?? retailPrice;
+    }
+
+    if (mpRes.status === 'fulfilled' && mpRes.value) {
+      marketNew = mpRes.value.market_price_new;
+      marketUsed = mpRes.value.market_price_used;
+      retailPrice = retailPrice ?? mpRes.value.retail_price_usd;
+      priceSource = mpRes.value.price_source || 'BrickVault + BrickOwl';
+    }
+
+    const effMarket = marketNew ?? marketUsed;
+
+    await saveSet({
+      set_number: item.set_number,
+      name,
+      theme: item.theme,
+      category: 'Purchase',
+      release_year: releaseYear,
+      pieces,
+      image_url: imageUrl,
+      purchase_date: null,
+      purchase_price: 0,
+      retail_price: retailPrice,
+      market_price: effMarket,
+      market_price_new: marketNew,
+      market_price_used: marketUsed,
+      market_price_updated_at: effMarket != null ? today : null,
+      price_source: effMarket != null ? priceSource : '',
+      is_watched: true,
+      sold_price: null,
+      sold_date: null,
+      store: 'Wishlist',
+      quantity: 1,
+      condition: 'Wishlist',
+      location: '',
+      notes: '',
+    });
+
+    await refreshData(true);
+    setRefreshMsg(
+      lang === 'zh'
+        ? `已将 #${item.set_number} ${name} 加入心愿单${
+            effMarket != null ? '并同步最新市价' : ''
+          }！`
+        : `Added #${item.set_number} ${name} to Wishlist${
+            effMarket != null ? ' with live market pricing' : ''
+          }!`
+    );
   }
 
   async function handleBatchImport(rows: LegoSetInput[]) {
@@ -547,11 +651,34 @@ export default function App() {
 
   function openAddModal() {
     setEditingSet(null);
+    setPromotingFromWishlist(false);
     setFormOpen(true);
   }
 
   function openEditModal(set: LegoSet) {
+    if (set.condition === 'Wishlist') {
+      setEditingWishlistSet(set);
+      setWishlistModalOpen(true);
+      return;
+    }
     setEditingSet(set);
+    setPromotingFromWishlist(false);
+    setFormOpen(true);
+  }
+
+  function openAddWishlistModal() {
+    setEditingWishlistSet(null);
+    setWishlistModalOpen(true);
+  }
+
+  function openEditWishlistModal(set: LegoSet) {
+    setEditingWishlistSet(set);
+    setWishlistModalOpen(true);
+  }
+
+  function openPromoteWishlistToOwned(set: LegoSet) {
+    setEditingSet(set);
+    setPromotingFromWishlist(true);
     setFormOpen(true);
   }
 
@@ -563,19 +690,20 @@ export default function App() {
     setStoreFilter('ALL');
     setThemeFilter('ALL');
     setHideArchived(false);
+    setIncludeWishlistInCollection(false);
   }
 
   const activeDropdownCount =
     (storeFilter !== 'ALL' ? 1 : 0) +
     (themeFilter !== 'ALL' ? 1 : 0) +
-    (categoryFilter !== 'ALL' ? 1 : 0);
+    (categoryFilter !== 'ALL' ? 1 : 0) +
+    (includeWishlistInCollection ? 1 : 0);
 
   const visibleQuickConditions: LegoCondition[] = [
     'Sealed (MISB)',
     'Built',
     'In Progress',
     'Disassembled',
-    'Wishlist',
     'Sold',
   ];
 
@@ -609,7 +737,19 @@ export default function App() {
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
-              {t('collection', lang)} ({sets.length})
+              {t('collection', lang)} ({collectionSets.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('wishlist')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                activeTab === 'wishlist'
+                  ? 'bg-white text-rose-600 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Heart className={`w-3.5 h-3.5 ${activeTab === 'wishlist' ? 'fill-rose-500' : ''}`} />
+              {t('wishlistTab', lang)} ({wishlistCount})
             </button>
             <button
               type="button"
@@ -666,14 +806,18 @@ export default function App() {
               <span>{t('importBtn', lang)}</span>
             </button>
 
-            {/* Desktop Add Set button (hidden on mobile since bottom nav has the primary + button) */}
+            {/* Desktop Primary CTA (context-aware: Add Set vs Add to Wishlist) */}
             <button
               type="button"
-              onClick={openAddModal}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D01012] hover:bg-[#b50e10] text-white text-sm font-semibold shadow-xs transition-colors"
+              onClick={activeTab === 'wishlist' ? openAddWishlistModal : openAddModal}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-sm font-semibold shadow-xs transition-colors ${
+                activeTab === 'wishlist'
+                  ? 'bg-rose-600 hover:bg-rose-700'
+                  : 'bg-[#D01012] hover:bg-[#b50e10]'
+              }`}
             >
               <Plus className="w-4 h-4" />
-              <span>{t('addSet', lang)}</span>
+              <span>{activeTab === 'wishlist' ? t('addWishlist', lang) : t('addSet', lang)}</span>
             </button>
           </div>
         </div>
@@ -800,6 +944,22 @@ export default function App() {
               onNormalizeChinaStores={handleNormalizeChinaStores}
             />
           </Suspense>
+        ) : activeTab === 'wishlist' ? (
+          <WishlistView
+            sets={sets}
+            lang={lang}
+            onAddWishlist={openAddWishlistModal}
+            onEditWishlist={openEditWishlistModal}
+            onEditOwned={openEditModal}
+            onQuickAddToWishlist={handleQuickAddToWishlist}
+            onMarkAsPurchased={openPromoteWishlistToOwned}
+            onDelete={handleDeleteSet}
+            onToggleWatch={handleToggleWatch}
+            onRefreshWishlistPrices={handleRefreshWishlistPrices}
+            refreshingWishlist={refreshingWatched}
+            refreshWishlistProgress={refreshProgress}
+            onUpdateWishlistSet={handleSaveSet}
+          />
         ) : (
           <>
             {/* Compact KPI Overview */}
@@ -1086,11 +1246,11 @@ export default function App() {
                     </select>
                   </div>
 
-                  <div className="flex items-end">
+                  <div className="flex items-end gap-2">
                     <button
                       type="button"
                       onClick={() => setHideArchived((v) => !v)}
-                      className={`w-full px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                      className={`flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
                         hideArchived
                           ? 'bg-indigo-600 text-white border-indigo-600'
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -1098,6 +1258,21 @@ export default function App() {
                     >
                       {hideArchived ? t('hidingArchived', lang) : t('hideArchived', lang)}
                     </button>
+                    {wishlistCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setIncludeWishlistInCollection((v) => !v)}
+                        className={`flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                          includeWishlistInCollection
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50'
+                        }`}
+                      >
+                        {includeWishlistInCollection
+                          ? t('showingWishlistInCollection', lang)
+                          : t('showWishlistInCollection', lang)}
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -1170,8 +1345,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (Clean, compact, non-obstructive) */}
-      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-6 pt-2 pb-safe flex items-center justify-around">
+      {/* Mobile Bottom Navigation Bar (Clean, compact, 3 tabs + context-aware + button) */}
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 pt-2 pb-safe flex items-center justify-around">
         <button
           type="button"
           onClick={() => setActiveTab('collection')}
@@ -1185,12 +1360,32 @@ export default function App() {
 
         <button
           type="button"
-          onClick={openAddModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#D01012] text-white text-xs font-bold shadow-md shadow-red-600/25 active:scale-95 transition-transform"
-          aria-label="Add LEGO Set"
+          onClick={() => setActiveTab('wishlist')}
+          className={`relative flex flex-col items-center gap-0.5 text-[11px] font-semibold ${
+            activeTab === 'wishlist' ? 'text-rose-600' : 'text-slate-500'
+          }`}
+        >
+          <Heart className={`w-5 h-5 ${activeTab === 'wishlist' ? 'fill-rose-500' : ''}`} />
+          <span>{t('wishlistTab', lang)}</span>
+          {wishlistCount > 0 && (
+            <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center">
+              {wishlistCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={activeTab === 'wishlist' ? openAddWishlistModal : openAddModal}
+          className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl text-white text-xs font-bold shadow-md active:scale-95 transition-transform ${
+            activeTab === 'wishlist'
+              ? 'bg-rose-600 shadow-rose-600/25'
+              : 'bg-[#D01012] shadow-red-600/25'
+          }`}
+          aria-label={activeTab === 'wishlist' ? 'Add to Wishlist' : 'Add LEGO Set'}
         >
           <Plus className="w-4 h-4" />
-          <span>{t('addSet', lang)}</span>
+          <span>{activeTab === 'wishlist' ? t('wishlistTab', lang) : t('addSet', lang)}</span>
         </button>
 
         <button
@@ -1209,12 +1404,28 @@ export default function App() {
       {formOpen && (
         <SetFormModal
           initialSet={editingSet}
+          promotingFromWishlist={promotingFromWishlist}
           existingSets={sets}
           lang={lang}
-          onClose={() => setFormOpen(false)}
+          onClose={() => {
+            setFormOpen(false);
+            setPromotingFromWishlist(false);
+          }}
           onSave={handleSaveSet}
           onSaveMany={handleSaveMany}
           onSplitOne={handleSplitOneCopy}
+          onDelete={handleDeleteSet}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
+
+      {wishlistModalOpen && (
+        <WishlistModal
+          initialSet={editingWishlistSet}
+          existingSets={sets}
+          lang={lang}
+          onClose={() => setWishlistModalOpen(false)}
+          onSave={handleSaveSet}
           onDelete={handleDeleteSet}
           onOpenSettings={() => setSettingsOpen(true)}
         />
