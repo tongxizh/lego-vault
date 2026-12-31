@@ -302,19 +302,20 @@ export function WishlistView({
   const seriesCounts = useMemo(() => {
     let owned = 0;
     let wishlist = 0;
-    let missing = 0;
     for (const r of seriesRows) {
       if (r.status === 'owned') owned++;
       else if (r.status === 'wishlist') wishlist++;
-      else missing++;
     }
     const total = seriesRows.length;
+    // Wishlist sets are also unowned, so Missing = total - owned (always satisfies Owned + Missing = Total)
+    const missing = total - owned;
     const pct = total > 0 ? Math.round((owned / total) * 100) : 0;
     return { total, owned, wishlist, missing, pct };
   }, [seriesRows]);
 
   const visibleSeriesRows = useMemo(() => {
     if (seriesStatusFilter === 'all') return seriesRows;
+    if (seriesStatusFilter === 'missing') return seriesRows.filter((r) => r.status !== 'owned');
     return seriesRows.filter((r) => r.status === seriesStatusFilter);
   }, [seriesRows, seriesStatusFilter]);
 
@@ -1167,28 +1168,30 @@ export function WishlistView({
 
             {/* Progress Bar */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span className="font-semibold text-slate-800">
                   {lang === 'zh'
                     ? `已收集 ${seriesCounts.owned} / ${seriesCounts.total} 盒 (${seriesCounts.pct}%)`
                     : `${seriesCounts.owned} of ${seriesCounts.total} Collected (${seriesCounts.pct}%)`}
                 </span>
                 <span className="text-slate-500">
-                  {seriesCounts.wishlist > 0 &&
-                    `${seriesCounts.wishlist} ${t('seriesInWishlist', lang)} · `}
-                  {seriesCounts.missing} {t('seriesMissing', lang)}
+                  {seriesCounts.missing === 0
+                    ? lang === 'zh'
+                      ? '已全部集齐 🎉'
+                      : 'Complete Set 🎉'
+                    : lang === 'zh'
+                    ? `缺 ${seriesCounts.missing} 盒${
+                        seriesCounts.wishlist > 0 ? `（含 ${seriesCounts.wishlist} 盒心愿单）` : ''
+                      }`
+                    : `${seriesCounts.missing} Missing${
+                        seriesCounts.wishlist > 0 ? ` (${seriesCounts.wishlist} on Wishlist)` : ''
+                      }`}
                 </span>
               </div>
-              <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+              <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-emerald-500 transition-all"
+                  className="h-full bg-emerald-500 rounded-full transition-all"
                   style={{ width: `${(seriesCounts.owned / Math.max(1, seriesCounts.total)) * 100}%` }}
-                />
-                <div
-                  className="h-full bg-rose-400 transition-all"
-                  style={{
-                    width: `${(seriesCounts.wishlist / Math.max(1, seriesCounts.total)) * 100}%`,
-                  }}
                 />
               </div>
             </div>
@@ -1199,11 +1202,15 @@ export function WishlistView({
                 [
                   { id: 'all', label: `${t('allQuick', lang)} (${seriesCounts.total})` },
                   { id: 'owned', label: `✓ ${t('seriesOwned', lang)} (${seriesCounts.owned})` },
-                  {
-                    id: 'wishlist',
-                    label: `♥ ${t('seriesInWishlist', lang)} (${seriesCounts.wishlist})`,
-                  },
                   { id: 'missing', label: `${t('seriesMissing', lang)} (${seriesCounts.missing})` },
+                  ...(seriesCounts.wishlist > 0
+                    ? [
+                        {
+                          id: 'wishlist' as const,
+                          label: `♥ ${t('seriesInWishlist', lang)} (${seriesCounts.wishlist})`,
+                        },
+                      ]
+                    : []),
                 ] as const
               ).map((pill) => (
                 <button

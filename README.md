@@ -10,6 +10,8 @@ Built with **React + TypeScript + Tailwind CSS v4 + Supabase (PostgreSQL) + Verc
 
 ### Inventory, Purchase Ledger & Duplicate Protection
 - **Complete Set Tracking**: Set number, official name, theme, release year, piece count, box art, acquisition category (`Purchase`, `GWP`, `Insiders Reward`, `Gift`, `Promo / Polybag`), quantity, condition (`Sealed (MISB)`, `Built`, `In Progress`, `Disassembled`, `Wishlist`, `Sold`, `Gifted / Lost`), store (including `China Online Stores` / 国内网购), optional **"Not sure"** purchase date, paid price (USD), official MSRP, sold price/date, location, and notes.
+- **Multi-Currency Purchase Input (CNY / EUR / GBP / JPY / CAD / HKD / AUD → USD)**: When buying in China or abroad, enter the foreign amount directly and BrickVault auto-converts to USD using free [Frankfurter](https://www.frankfurter.dev/) **purchase-date historical or live FX rates** — keeping all analytics, ROI, and Market Prices in pure USD with an optional original-currency audit note.
+- **Dedicated Wishlist Tab & Auto-Updating Series Checklists**: Separate **Wishlist** tab with its own lightweight Add modal, 3-way view switcher (Cards / Gallery / Sortable Table), live New & Used market pricing, and 1-click **"Got It! Move to Collection"**. Includes **Collector Series Checklists** (Modular Buildings & Botanicals auto-sync yearly via Rebrickable `/api/series`, plus curated Technic 1:8 Supercars & Houses of the World).
 - **Mixed-Condition Copy Splitting**: Buying `Quantity >= 2` lets you split copies into separate conditions right on entry (e.g., `1 Built + 2 Sealed`), and editing any multi-copy set includes a **Split 1 Copy** button when you open one box later.
 - **Duplicate Purchase Warning**: Entering a set number that already exists in your vault immediately displays an amber warning listing your existing copies (condition, store, date, paid price) to prevent accidental duplicate buys.
 - **Three Views + Multi-Column Sortable Table**: Switch seamlessly on both **mobile and desktop** between **Detailed Cards**, **Photo Gallery Wall** (2-col on mobile, up to 6-col on desktop), and **Compact List / Sortable Data Table** (supports SQL-style multi-column sorting via `Shift+Click` or the `+ Then by` bar across `YEAR`, `SET #`, `PIECES`, `PAID`, `NEW MARKET`, `BUILT / USED`, and `ROI`). Clicking any set photo or title opens its detail modal directly.
@@ -48,12 +50,13 @@ Click **Import** in the top bar to add sets in bulk without manual CSV formattin
 ```text
 ├── api/
 │   ├── rebrickable.ts          # Vercel Serverless proxy for Rebrickable API (keeps key server-side)
-│   └── market-price.ts         # Vercel Serverless dual-source price lookup (BrickVault MCP + Brick Owl + FX)
+│   ├── market-price.ts         # Vercel Serverless dual-source price lookup (BrickVault MCP + Brick Owl + FX)
+│   └── series.ts               # Vercel Serverless auto-updating collector series catalog (7-day edge cache)
 ├── src/
-│   ├── App.tsx                 # Main layout, quick filters, optimistic watch, batch actions
+│   ├── App.tsx                 # Main layout (Collection / Wishlist / Analytics), quick filters, optimistic watch
 │   ├── types.ts                # Core LEGO models & condition-aware market price helper
-│   ├── components/             # DashboardStats, AnalyticsDashboard (Recharts), SetCard, SetGallery, SetTable, SetFormModal, BatchImportModal, SettingsModal
-│   └── lib/                    # storage (LocalStorage/Supabase), orderParser (PDF/Text/Quick/CSV), rebrickable, marketPrice, i18n, format
+│   ├── components/             # DashboardStats, AnalyticsDashboard (Recharts), WishlistView, WishlistModal, SetCard, SetGallery, SetTable, SetFormModal, BatchImportModal, SettingsModal
+│   └── lib/                    # storage, orderParser, rebrickable, marketPrice, seriesCatalog, fx, i18n, format
 ├── supabase/
 │   ├── schema.sql              # Full PostgreSQL schema, RLS policies, and analytical views (for fresh setup)
 │   └── migration_001..005.sql  # Incremental additive migrations for existing databases
