@@ -29,6 +29,7 @@ import { labelCategory, labelCondition, labelStore, t, type Lang } from '../lib/
 
 interface SetFormModalProps {
   initialSet: LegoSet | null;
+  promotingFromWishlist?: boolean;
   existingSets: LegoSet[];
   lang: Lang;
   onClose: () => void;
@@ -41,6 +42,7 @@ interface SetFormModalProps {
 
 export function SetFormModal({
   initialSet,
+  promotingFromWishlist = false,
   existingSets,
   lang,
   onClose,
@@ -64,12 +66,18 @@ export function SetFormModal({
   );
   const [imageUrl, setImageUrl] = useState(initialSet?.image_url ?? '');
 
-  const [purchaseDate, setPurchaseDate] = useState(initialSet?.purchase_date ?? today);
+  const [purchaseDate, setPurchaseDate] = useState(
+    promotingFromWishlist ? today : initialSet?.purchase_date ?? today
+  );
   const [dateNotSure, setDateNotSure] = useState(
-    initialSet ? initialSet.purchase_date === null || initialSet.purchase_date === '' : false
+    promotingFromWishlist
+      ? false
+      : initialSet
+      ? initialSet.purchase_date === null || initialSet.purchase_date === ''
+      : false
   );
   const [purchasePrice, setPurchasePrice] = useState(
-    initialSet ? String(initialSet.purchase_price) : ''
+    promotingFromWishlist ? '' : initialSet ? String(initialSet.purchase_price) : ''
   );
   const [retailPrice, setRetailPrice] = useState(
     initialSet?.retail_price != null ? String(initialSet.retail_price) : ''
@@ -99,15 +107,22 @@ export function SetFormModal({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
-  const [store, setStore] = useState(initialSet?.store ?? 'LEGO.com');
+  const [store, setStore] = useState(
+    promotingFromWishlist || initialSet?.store === 'Wishlist'
+      ? 'LEGO.com'
+      : initialSet?.store ?? 'LEGO.com'
+  );
   const [customStore, setCustomStore] = useState(
-    initialSet && !US_STORE_PRESETS.includes(initialSet.store as (typeof US_STORE_PRESETS)[number])
+    !promotingFromWishlist &&
+      initialSet &&
+      initialSet.store !== 'Wishlist' &&
+      !US_STORE_PRESETS.includes(initialSet.store as (typeof US_STORE_PRESETS)[number])
       ? initialSet.store
       : ''
   );
   const [quantity, setQuantity] = useState(initialSet ? String(initialSet.quantity) : '1');
   const [condition, setCondition] = useState<LegoCondition>(
-    initialSet?.condition ?? 'Sealed (MISB)'
+    promotingFromWishlist ? 'Sealed (MISB)' : initialSet?.condition ?? 'Sealed (MISB)'
   );
   const [location, setLocation] = useState(initialSet?.location ?? '');
   const [notes, setNotes] = useState(initialSet?.notes ?? '');
@@ -326,7 +341,9 @@ export function SetFormModal({
         <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-slate-100 shrink-0 bg-white">
           <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
-              {initialSet
+              {promotingFromWishlist && initialSet
+                ? `${t('markAsPurchased', lang)} #${initialSet.set_number}`
+                : initialSet
                 ? `${t('editSetTitle', lang)} #${initialSet.set_number}`
                 : t('addNewSet', lang)}
             </h2>
