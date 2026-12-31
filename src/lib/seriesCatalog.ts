@@ -160,10 +160,13 @@ export async function fetchSeriesCatalog(
     if (cached && cached.sets.length > 0) return cached;
   }
 
-  // 1. Try secure Vercel Serverless endpoint (/api/series)
+  // 1. Try secure Vercel Serverless endpoint (/api/series) with 10s safety timeout
   try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
     const url = `/api/series?id=${encodeURIComponent(seriesId)}${forceRefresh ? `&t=${Date.now()}` : ''}`;
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
     const ct = res.headers.get('content-type') || '';
     if (res.ok && ct.includes('application/json')) {
       const data = (await res.json()) as SeriesCatalogResponse;
