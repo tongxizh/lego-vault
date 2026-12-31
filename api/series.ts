@@ -74,7 +74,7 @@ const SERIES_CONFIGS: Record<string, SeriesConfig> = {
   'technic-supercars': {
     mode: 'curated',
     themeLabel: 'Technic',
-    sets: ['42056', '42083', '42115', '42143', '42172'],
+    sets: ['42056', '42083', '42115', '42143', '42172', '42232'],
   },
   'houses-of-the-world': {
     mode: 'curated',

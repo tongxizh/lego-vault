@@ -101,6 +101,7 @@ export const COLLECTOR_SERIES: SeriesDefinition[] = [
       { set_number: '42115', name: 'Lamborghini Sián FKP 37', release_year: 2020, pieces: 3696, theme: 'Technic', image_url: '' },
       { set_number: '42143', name: 'Ferrari Daytona SP3', release_year: 2022, pieces: 3778, theme: 'Technic', image_url: '' },
       { set_number: '42172', name: 'McLaren P1', release_year: 2024, pieces: 3893, theme: 'Technic', image_url: '' },
+      { set_number: '42232', name: "Koenigsegg Sadair's Spear Megacar", release_year: 2026, pieces: 4104, theme: 'Technic', image_url: '' },
     ],
   },
   {
@@ -120,7 +121,7 @@ export const COLLECTOR_SERIES: SeriesDefinition[] = [
   },
 ];
 
-const CACHE_PREFIX = 'brickvault_series_v1_';
+const CACHE_PREFIX = 'brickvault_series_v2_';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours in browser localStorage
 
 function readCache(seriesId: SeriesId): SeriesCatalogResponse | null {
